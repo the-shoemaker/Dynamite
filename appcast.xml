@@ -4,6 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.0.1</title>
+      <pubDate>Sun, 18 Oct 2026 12:02:22 +0200</pubDate>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description>&lt;p&gt;Fixes a severe CPU and energy spike in the Wi-Fi/Hotspot watcher.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Replaces the CoreWLAN event-registration path seen looping after Wi-Fi interruptions with passive system notifications.&lt;/li&gt;&lt;li&gt;Preserves connection alerts and settings without polling or changing network configuration.&lt;/li&gt;&lt;li&gt;Adds restart, stale-callback, notification-burst and observer-failure regression checks.&lt;/li&gt;&lt;/ul&gt;</description>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.1/Dynamite-10.zip" length="2758771" type="application/octet-stream" sparkle:edSignature="6E7lkpibva5Sh7cqmGCqblyoAYoUcatPS1PIg1KwCctLDiYLGVYp3FkSPggHyiVqgPJuBBTm5UOrFAWWK/R3CQ=="></enclosure>
+    </item>
+    <item>
       <title>1.0.0</title>
       <pubDate>Sat, 17 Oct 2026 19:18:09 +0200</pubDate>
       <sparkle:version>9</sparkle:version>
@@ -34,6 +44,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: gSOZ1a9rHeemjpNLUoEtaf9JLHyDGhYwL+ZpufJwnTQWux301EEYu8tfvnf/s/XoRpWCYyQLuoTyabpHfEUvDw==
-length: 3656
+edSignature: sxKwClVtfNPFJe3DDvwsPWyZjrQJRNWx7M4zInVHnOhS/ic4hRGGma6MqAwi0VFTNCW8Ub3D2RDGIoxjo3tqDA==
+length: 4800
 -->
