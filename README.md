@@ -75,6 +75,8 @@ Version 0.1.1 fixed a microphone observer loop. Version 0.1.2 fixes a separate o
 
 Version 0.1.3 prevents completed AirDrop cards from returning after received files are renamed, copied, or updated. Late files in the same receipt update an open card without reopening a dismissed card. It also rebuilds the app icon with all standard and Retina sizes. See the [AirDrop and icon audit](docs/airdrop-icon-audit-2026-10-02.md).
 
+Version 1.0.1 replaces the Wi-Fi watcher's CoreWLAN event subscriptions after a captured reconnect loop caused severe CPU use. Passive SystemConfiguration notifications preserve connection alerts without polling. See the [energy hotfix and verification](docs/wifi-energy-hotfix-2026-10-18.md).
+
 About includes an optional [12-hour performance diagnostic](docs/performance-diagnostic.md). It records local CPU and memory counters and captures a bounded stack sample if sustained load occurs. Nothing is uploaded automatically.
 
 ## Updates

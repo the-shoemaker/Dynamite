@@ -41,7 +41,7 @@ Caps Lock uses local and global modifier-change notifications plus one state rea
 
 CoreWLAN's current scan result identified Personal Hotspot correctly before and after the user's connection. Its last tether device reported battery 50. A bounded, separate Sharing-framework discovery probe matched the connected device and also reported 50. The user confirmed the phone actually showed 37%. No battery reading is therefore exposed in Dynamite. The user explicitly chose a connection-only indicator.
 
-The shipped provider uses [CoreWLAN Wi-Fi notifications](https://developer.apple.com/documentation/CoreWLAN) and a guarded read of the private current Personal Hotspot flag. It does not run Sharing discovery or scan for devices. It does not require Location access because it never reads network names. An unsupported private API results in an unavailable status. Other macOS versions and non-Apple hotspot devices still require verification.
+The shipped provider observes SystemConfiguration changes for exact physical Wi-Fi interface keys. One retained read-only CoreWLAN client supplies the guarded current Personal Hotspot read; it does not subscribe to CoreWLAN events, avoiding the SDK reconnect-registration loop observed on October 18. See [the energy hotfix](wifi-energy-hotfix-2026-10-18.md). It does not run Sharing discovery or scan for devices. It does not require Location access because it never reads network names. An unsupported private API results in an unavailable status. Other macOS versions and non-Apple hotspot devices still require verification.
 
 ## MonitorControl and external brightness
 

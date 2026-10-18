@@ -10,7 +10,7 @@ The public feed URL, verification key and versions live in `scripts/release-conf
 source scripts/release-config.sh
 ./scripts/test.sh
 ./scripts/build.sh --no-install
-./scripts/prepare-update.sh --unnotarized build/Dynamite.app releases/1.0.0-build9/ https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.0/
+./scripts/prepare-update.sh --unnotarized build/Dynamite.app releases/1.0.1-build10/ https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.1/
 ```
 
 The packaging script verifies the app's code signature, preserves framework symlinks with `ditto`, and signs the archive and appcast using Sparkle's `dynamite-updates` Keychain account. It does not upload anything. Without `--unnotarized`, it also requires Gatekeeper acceptance. The older `--unnotarized-beta` spelling remains accepted for historical release scripts.

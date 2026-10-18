@@ -30,7 +30,7 @@ Start is enabled with Accessibility; Set up later permits limited use. Optional 
 | AirPods | Guarded private getters and known Apple product IDs, not personal device names. New models/firmware may omit battery data; zero fields are ambiguous and omitted. |
 | Native popup hiding | Exact macOS UI host/window identifiers. Conditional on readable, recognized passive UI; initial flashes can still occur. OS changes may retain native UI. Not guaranteed for all macOS 27 Macs. |
 | AirDrop | Completed file receipts in Downloads only. Open/Show in Finder are supported; request acceptance and transfer progress remain native. The nonfunctional transfer observer was removed. |
-| Wi-Fi/hotspot | CoreWLAN events with an optional private Apple hotspot read. Generic phone battery data and Android hotspot classification are not promised. |
+| Wi-Fi/hotspot | SystemConfiguration interface events with one read-only CoreWLAN client and an optional private Apple hotspot read. Generic phone battery data and Android hotspot classification are not promised. |
 
 A second-machine check must cover fresh permissions, launch from the downloaded artifact, login startup, sleep/wake, multiple displays, actual timer actions, an AirDrop receipt, and the recipient's AirPods. Those checks have not been performed here.
 
