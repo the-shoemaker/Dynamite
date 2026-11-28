@@ -11,7 +11,7 @@ public struct ClockTimerRecord {
     public func reading(at now: Date) -> ClockReading {
         ClockReading(identifier: identifier,
             remaining: Int(ceil(min(604800, max(0, pausedRemaining ?? deadline?.timeIntervalSince(now) ?? 0)))),
-            paused: pausedRemaining != nil)
+            paused: pausedRemaining != nil, duration: duration)
     }
     public static func decode(_ data: Data) throws -> [ClockTimerRecord] {
         enum Invalid: Error { case schema }

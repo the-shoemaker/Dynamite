@@ -13,8 +13,9 @@ final class NativeSystemBanner {
     private var until: TimeInterval = 0
     private var generation = UUID()
     private var pending = false
-    private var parked: [CFHashCode: (element: AXUIElement, point: CGPoint)] = [:]
+    private var parked: [CFHashCode: AXUIElement] = [:]
     private var creationReads = Set<CFHashCode>()
+    private let positioner = NativeBannerPositioner()
     private static let bundle = "com.apple.MenuBarAgent"
     private let identifier: String
     private let requiresPassiveContent: Bool
@@ -71,13 +72,13 @@ final class NativeSystemBanner {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.02)
         var observer: AXObserver?
-        guard AXObserverCreate(pid, { _, element, notification, context in
+        guard AXObserverCreate(pid, { source, element, notification, context in
             guard let context else { return }
             let owner = Unmanaged<NativeSystemBanner>.fromOpaque(context).takeUnretainedValue()
             let created = notification as String == kAXWindowCreatedNotification
             let destroyed = notification as String == kAXUIElementDestroyedNotification
             owner.queue.async {
-                guard owner.enabled else { return }
+                guard owner.enabled, let current = owner.observer, CFEqual(source, current) else { return }
                 if destroyed { owner.forget(CFHash(element)) }
                 else if owner.parked[CFHash(element)] != nil {
                     // Movement can arrive before the application's window list
@@ -108,6 +109,7 @@ final class NativeSystemBanner {
             retryCreation(window, attempt: attempt); return
         }
         guard identifier == self.identifier else { creationReads.remove(key); return }
+        guard !positioner.isExhausted(window) else { creationReads.remove(key); return }
         until = ProcessInfo.processInfo.systemUptime + 20
         if requiresPassiveContent {
             switch passiveContent(window, deadline: ProcessInfo.processInfo.systemUptime + 0.12) {
@@ -131,7 +133,8 @@ final class NativeSystemBanner {
     private func detach() {
         for key in Array(parked.keys) { restore(key) }
         if let observer { CFRunLoopRemoveSource(NativeBannerEventLoop.shared.runLoop, AXObserverGetRunLoopSource(observer), .commonModes) }
-        observer = nil; app = nil; until = 0; pending = false; creationReads.removeAll(); generation = UUID()
+        observer = nil; app = nil; until = 0; pending = false
+        creationReads.removeAll(); positioner.restoreAll(); generation = UUID()
     }
     func stop() {
         if let workspaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver) }
@@ -163,10 +166,11 @@ final class NativeSystemBanner {
         // Keep known windows hidden before scanning unrelated menu-bar windows.
         // An empty/late AXWindows reply is not proof that a banner was closed.
         for entry in Array(parked.values) where ProcessInfo.processInfo.systemUptime < deadline {
-            refreshParked(entry.element, deadline: deadline)
+            refreshParked(entry, deadline: deadline)
         }
         guard let windows: [AXUIElement] = attribute(app, kAXWindowsAttribute) else { return }
         for window in windows.prefix(20) where ProcessInfo.processInfo.systemUptime < deadline {
+            guard !positioner.isExhausted(window) else { continue }
             guard let identifier: String = attribute(window, kAXIdentifierAttribute), identifier == self.identifier else { continue }
             let key = CFHash(window)
             guard parked[key] == nil else { continue }
@@ -179,6 +183,7 @@ final class NativeSystemBanner {
         }
     }
     private func refreshParked(_ window: AXUIElement, deadline: TimeInterval) {
+        guard !positioner.isExhausted(window) else { return }
         let key = CFHash(window)
         var raw: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(window, kAXIdentifierAttribute as CFString, &raw)
@@ -214,34 +219,31 @@ final class NativeSystemBanner {
         }
         return hasText ? .passive : .unavailable
     }
-    private func position(_ node: AXUIElement) -> CGPoint? {
-        guard let value: AXValue = attribute(node, kAXPositionAttribute), AXValueGetType(value) == .cgPoint else { return nil }
-        var point = CGPoint.zero
-        return AXValueGetValue(value, .cgPoint, &point) ? point : nil
-    }
     private func park(_ node: AXUIElement) -> Bool {
+        let hidden = positioner.park(node)
+        if positioner.isExhausted(node) {
+            // The last read proved the window is onscreen. Stop watching its
+            // movement, but retain the exhausted budget until destruction so
+            // an app-level layout callback cannot start the loop again.
+            if let entry = parked.removeValue(forKey: CFHash(node)) { removeNotifications(entry) }
+            publish("Native popup could not be hidden")
+        } else if positioner.owns(node) { track(node) }
+        return hidden
+    }
+    private func track(_ node: AXUIElement) {
         let key = CFHash(node)
-        guard let old = position(node) else { return false }
-        if parked[key] != nil, old.x < -90000, old.y < -90000 { return true }
-        var point = CGPoint(x: -100000, y: -100000)
-        guard let value = AXValueCreate(.cgPoint, &point),
-              AXUIElementSetAttributeValue(node, kAXPositionAttribute as CFString, value) == .success else { return false }
-        if parked[key] == nil {
-            parked[key] = (node, old)
-            if let observer {
-                for name in [kAXMovedNotification, kAXResizedNotification, kAXLayoutChangedNotification, kAXUIElementDestroyedNotification] {
-                    AXObserverAddNotification(observer, node, name as CFString, Unmanaged.passUnretained(self).toOpaque())
-                }
+        guard parked[key] == nil else { return }
+        parked[key] = node
+        if let observer {
+            for name in [kAXMovedNotification, kAXResizedNotification, kAXLayoutChangedNotification, kAXUIElementDestroyedNotification] {
+                AXObserverAddNotification(observer, node, name as CFString, Unmanaged.passUnretained(self).toOpaque())
             }
         }
-        // A readback timeout doesn't mean the write failed. Retain ownership so
-        // the next event can verify/reapply it without bringing the card back.
-        guard let result = position(node), result.x < -90000, result.y < -90000 else { return false }
-        return true
     }
     private func forget(_ key: CFHashCode) {
+        positioner.forget(key)
         guard let entry = parked.removeValue(forKey: key) else { return }
-        removeNotifications(entry.element)
+        removeNotifications(entry)
     }
     private func removeNotifications(_ element: AXUIElement) {
         guard let observer else { return }
@@ -251,11 +253,8 @@ final class NativeSystemBanner {
     }
     private func restore(_ key: CFHashCode) {
         guard let entry = parked.removeValue(forKey: key) else { return }
-        removeNotifications(entry.element)
-        var point = entry.point
-        if let value = AXValueCreate(.cgPoint, &point) {
-            AXUIElementSetAttributeValue(entry.element, kAXPositionAttribute as CFString, value)
-        }
+        removeNotifications(entry)
+        positioner.restore(entry)
     }
     private var lastStatus = ""
     private func publish(_ status: String) {

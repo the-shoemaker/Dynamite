@@ -4,7 +4,7 @@ Public releases live at https://github.com/the-shoemaker/Dynamite/releases. Vers
 
 ## Build a release
 
-The public feed URL, verification key and versions live in `scripts/release-config.sh`. Increase `DYNOMITE_BUILD_NUMBER` for every update. Keep the bundle identifier stable. Update the marketing version separately.
+The public feed URL, verification key and versions live in `scripts/release-config.sh`. Increase both `DYNOMITE_VERSION` and `DYNOMITE_BUILD_NUMBER` for every update. Bug fixes normally increment the patch version, for example 1.0.1 to 1.0.2, as well as the monotonically increasing build number. Do not ship an update distinguished only by the parenthesized build number. Keep the bundle identifier stable.
 
 ```sh
 source scripts/release-config.sh

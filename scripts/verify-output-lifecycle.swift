@@ -14,7 +14,10 @@ final class FakeOutput: OutputAudioAccess {
     var virtualOnly = false
     var stereo = false
     var failSecondWrite = false
+    var ready = true
+    var switchRouteOnVirtualRead: UInt32?
     func writable(_ device: UInt32, _ property: AudioObjectPropertyAddress) -> Bool {
+        guard ready else { return false }
         if property.mSelector == kAudioDevicePropertyMute { return true }
         if virtualOnly { return property.mSelector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume }
         return !stereo || (property.mSelector == kAudioDevicePropertyVolumeScalar && property.mElement > 0)
@@ -27,6 +30,7 @@ final class FakeOutput: OutputAudioAccess {
         guard writable(device, property) else { return false }
         if property.mSelector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume {
             virtualReads += 1
+            if let next = switchRouteOnVirtualRead { switchRouteOnVirtualRead = nil; route = next; notify(routeOnly: true) }
             if feedback { notify(routeOnly: false) }
         }
         value = volume as! T; return true
@@ -122,6 +126,52 @@ final class FakeOutput: OutputAudioAccess {
             monitor.stopMonitoring()
             require(audio.entries.isEmpty, "Feedback stop leaked listeners")
         }
+        // A Bluetooth endpoint may be selected before publishing volume controls.
+        // Its ID stays unchanged when ready, so route-ID deduplication alone loses it.
+        let delayed = FakeOutput(); delayed.ready = false; delayed.feedback = false
+        let recovering = AudioController(audio: delayed)
+        var available = false
+        queue.sync {
+            recovering.onAvailability = { available = $0 }
+            recovering.startMonitoring(on: queue)
+            require(!available && delayed.entries.count == 1, "Unready route accepted")
+            delayed.notify(routeOnly: true, count: 2000)
+        }
+        settle()
+        queue.sync { delayed.ready = true }
+        Thread.sleep(forTimeInterval: 0.5)
+        queue.sync {
+            require(available && delayed.entries.count == 6, "Same-ID Bluetooth route did not recover")
+            require(delayed.reads < 40, "Unready route callback flood caused excess reads")
+            recovering.stopMonitoring()
+            delayed.ready = false
+            recovering.startMonitoring(on: queue)
+        }
+        Thread.sleep(forTimeInterval: 3.7)
+        let exhaustedReads = queue.sync { delayed.reads }
+        Thread.sleep(forTimeInterval: 0.4)
+        queue.sync {
+            require(!available && delayed.reads == exhaustedReads && delayed.entries.count == 1,
+                    "Unavailable route kept polling after retry budget")
+            delayed.ready = true
+            require(recovering.adjust(.volumeUp, fine: false) != nil && available && delayed.entries.count == 6,
+                    "A successful key did not recover observation after retry expiry")
+            recovering.stopMonitoring()
+            delayed.ready = false
+            recovering.startMonitoring(on: queue)
+            delayed.ready = true
+            delayed.switchRouteOnVirtualRead = 45
+            let oldVolume = delayed.volume
+            require(recovering.adjust(.volumeUp, fine: false) == nil && delayed.volume == oldVolume,
+                    "Recovery wrote volume to an output that stopped being the default")
+            recovering.stopMonitoring()
+            delayed.ready = false
+            recovering.startMonitoring(on: queue)
+            recovering.stopMonitoring()
+        }
+        let stoppedReads = queue.sync { delayed.reads }
+        Thread.sleep(forTimeInterval: 0.5)
+        queue.sync { require(delayed.entries.isEmpty && delayed.reads == stoppedReads, "Stop did not cancel readiness retries") }
         if CommandLine.arguments.contains("--stress") {
             queue.sync { audio.virtualOnly = false; monitor.startMonitoring(on: queue) }
             for cycle in 0..<200 {
@@ -137,6 +187,6 @@ final class FakeOutput: OutputAudioAccess {
             queue.sync { monitor.stopMonitoring(); require(audio.entries.isEmpty, "Stress cleanup failed") }
             print("Output stress: 200 routes, 100000 route events, 100000 output event bursts, 10 restarts passed")
         }
-        print("Output lifecycle: read-triggered feedback, burst coalescing, route stability, mute/volume, key deduplication, stereo rollback, restart, zero output, recovery passed")
+        print("Output lifecycle: feedback bounds, burst coalescing, route stability, mute/volume, key deduplication, stereo rollback, delayed readiness, retry exhaustion/cancellation, recovery route race, restart and zero output passed")
     }
 }

@@ -10,6 +10,12 @@ final class IslandCoordinator {
     var onClockHoverChanged: (() -> Void)?
     var onTemporaryExpired: (() -> Void)?
     private var schedule = ActivitySchedule()
+    private var appearance = ActivityAppearance()
+    func configureAppearance(_ next: ActivityAppearance) {
+        guard appearance != next else { return }
+        appearance = next
+        reconcile()
+    }
     private var temporaryScreens: [Feature: [UInt32]] = [:]
     private var previewStyles: [Feature: Bool] = [:]
     private var expiry: Timer?
@@ -142,7 +148,8 @@ final class IslandCoordinator {
         for row in rows {
             let slot = row.slot
             guard let display = available[slot.screen],
-                  let activity = row.source == .persistent ? schedule.persistents.first(where: { $0.feature == row.feature }) : schedule.temporary else { continue }
+                  let rawActivity = row.source == .persistent ? schedule.persistents.first(where: { $0.feature == row.feature }) : schedule.temporary else { continue }
+            let activity = rawActivity.applying(appearance)
             removals.removeValue(forKey: slot)?.cancel()
             let controller: IslandController
             if let existing = entries[slot] { controller = existing }

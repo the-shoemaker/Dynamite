@@ -229,7 +229,7 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         }
         let now = ProcessInfo.processInfo.systemUptime
         let activity = BluetoothConnectionActivity.make(isAirPods: true, airPodsEnabled: true,
-            label: "AirPods", symbol: reading.symbol, batteryPercentage: percent)
+            label: "AirPods", symbol: reading.symbol, batteryPercentage: percent, caseBatteryPercentage: reading.caseLevel)
         if let previous = lastAnnouncement, previous.0 == identifier, now - previous.1 < 4 {
             onUpdate?(activity)
             return

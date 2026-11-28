@@ -13,6 +13,7 @@ final class MediaKeyMonitor: ObservableObject {
     private var generation = 0
     private var volumeEnabled = true
     private var brightnessEnabled = true
+    private var keyboardBrightnessEnabled = true
     private var pending = 0
     private var consumed = Set<Int>()
     private struct DeferredPress {
@@ -24,10 +25,11 @@ final class MediaKeyMonitor: ObservableObject {
     private static let replayTag: Int64 = 0x44594E4F4D495445
     private var replayEvent: (CGEvent) -> Void = MediaKeyMonitor.replay
 
-    func configure(volume: Bool, brightness: Bool) {
+    func configure(volume: Bool, brightness: Bool, keyboardBrightness: Bool = true) {
         lock.lock()
         volumeEnabled = volume
         brightnessEnabled = brightness
+        keyboardBrightnessEnabled = keyboardBrightness
         lock.unlock()
     }
     func start() {
@@ -79,7 +81,7 @@ final class MediaKeyMonitor: ObservableObject {
             lock.unlock()
             return handled ? nil : Unmanaged.passUnretained(event)
         }
-        let enabled = press.key.feature == .volume ? volumeEnabled : brightnessEnabled
+        let enabled = press.key.feature == .volume ? volumeEnabled : press.key.feature == .keyboardBrightness ? keyboardBrightnessEnabled : brightnessEnabled
         // Coalesce bursts without letting handled keys leak into the native HUD.
         // At most two hardware requests and one latest press per media key exist.
         guard enabled, let original = event.copy() else {

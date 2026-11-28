@@ -29,7 +29,9 @@ python3 scripts/test-update-config.py
 
 ./scripts/verify-output-lifecycle.sh
 ./scripts/verify-media-key-lifecycle.sh
+./scripts/verify-native-banners.sh
 ./scripts/verify-external-brightness.sh
+./scripts/verify-keyboard-backlight.sh
 
 ./scripts/verify-diagnostic.sh
 ./scripts/verify-internet-lifecycle.sh

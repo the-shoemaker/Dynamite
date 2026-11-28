@@ -18,6 +18,8 @@ final class AudioController {
     private var routeListener: AudioObjectPropertyListenerBlock?
     private var routePending: DispatchWorkItem?
     private var outputPending: DispatchWorkItem?
+    private var readinessPending: DispatchWorkItem?
+    private var readinessAttempt = 0
     private var monitoringProperties: [AudioObjectPropertyAddress] = []
     private var outputReadDelay = 0.05
     private var hasAttached = false
@@ -100,6 +102,7 @@ final class AudioController {
     }
     private func detachOutput() {
         guard let queue = monitorQueue else { return }
+        readinessPending?.cancel(); readinessPending = nil
         outputReadDelay = 0.05
         deviceGeneration = UUID()
         outputPending?.cancel(); outputPending = nil
@@ -126,11 +129,18 @@ final class AudioController {
         }
         if audio.add(object, property, queue: queue, block: listener) { listeners.append((object, property, listener)) }
     }
-    private func attachOutput() {
+    private func attachOutput(retryingReadiness: Bool = false) {
         let nextDevice = device() ?? 0
-        guard !hasAttached || nextDevice != observedDevice else { return }
+        let changed = !hasAttached || nextDevice != observedDevice
+        guard changed || (retryingReadiness && monitoringProperties.isEmpty) else { return }
+        if changed { readinessAttempt = 0 }
         detachOutput(); hasAttached = true; observedDevice = nextDevice
-        guard let control = control() else { onAvailability?(false); return }
+        guard let control = control() else {
+            onAvailability?(false)
+            retryReadiness()
+            return
+        }
+        readinessAttempt = 0
         // Read actual scalar controls for observation. Querying virtual volume
         // can itself notify listeners on some devices. Keep virtual writes for keys.
         let master = address(kAudioDevicePropertyVolumeScalar)
@@ -148,6 +158,23 @@ final class AudioController {
         listen(control.device, address(kAudioDevicePropertyMute))
         lastObserved = snapshot(control)
         onAvailability?(true)
+    }
+    private func retryReadiness() {
+        // A Bluetooth route can become the default before its volume control
+        // is published. Retry that route briefly, without an idle polling loop.
+        let delays = [0.1, 0.3, 1.0, 2.0]
+        guard observedDevice != 0, let queue = monitorQueue, readinessAttempt < delays.count else { return }
+        let delay = delays[readinessAttempt]
+        readinessAttempt += 1
+        let token = activation, generation = deviceGeneration
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.monitorQueue != nil, self.activation == token,
+                  self.deviceGeneration == generation else { return }
+            self.readinessPending = nil
+            self.attachOutput(retryingReadiness: true)
+        }
+        readinessPending = work
+        queue.asyncAfter(deadline: .now() + delay, execute: work)
     }
     private func snapshot(_ control: Control) -> Activity {
         var muted: UInt32 = 0
@@ -183,6 +210,10 @@ final class AudioController {
     }
     func adjust(_ key: MediaKey, fine: Bool) -> Activity? {
         guard let control = control() else { return nil }
+        if monitorQueue != nil, monitoringProperties.isEmpty {
+            attachOutput(retryingReadiness: true)
+            guard observedDevice == control.device else { return nil }
+        }
         let device = control.device
         let muteAddress = address(kAudioDevicePropertyMute)
         var volume = control.volume

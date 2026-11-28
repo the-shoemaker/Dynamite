@@ -195,6 +195,15 @@ struct SettingsView: View {
             }.padding(12)
             if expanded == feature {
                 VStack(alignment: .leading, spacing: 12) {
+                    if feature.supportsProgressBar {
+                        Toggle("Show progress bar", isOn: Binding(get: {
+                            settings.preferences.preference(for: feature).showProgressBar == true
+                        }, set: { settings.setProgressBar(feature, $0) }))
+                            .accessibilityLabel("\(feature.title) progress bar")
+                    }
+                    if feature == .airPods {
+                        Toggle("Show case battery", isOn: $settings.preferences.showAirPodsCaseBattery)
+                    }
                     if feature == .internetOffline {
                         Toggle("Keep visible while offline", isOn: $settings.preferences.keepOfflineVisible)
                     }
@@ -275,7 +284,7 @@ struct SettingsView: View {
                 Toggle("Keep settings on top", isOn: $settings.preferences.keepSettingsOnTop)
             }
             Section("Display") {
-                Picker("Show brief alerts on", selection: $settings.preferences.placement) {
+                Picker("Show activities on", selection: $settings.preferences.placement) {
                     ForEach(DisplayPlacement.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             }

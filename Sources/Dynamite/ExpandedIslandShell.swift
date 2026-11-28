@@ -95,9 +95,9 @@ struct ExpandedIslandShell: ViewModifier {
     private var shellWidth: Double {
         if reduceMotion { return width }
         if let destination = presentation.compactDestination {
-            if geometry.isNotched { return geometry.expandedWidth(for: destination) }
-            let sides = IslandLayout.widths(.preview(destination), geometry: geometry)
-            return sides.left + sides.right
+            let activity = presentation.compactReturn ?? .preview(destination)
+            let sides = IslandLayout.widths(activity, geometry: geometry)
+            return geometry.notchWidth + sides.left + sides.right
         }
         if geometry.isNotched && !presentation.expanded {
             return presentation.opensFromCompact && !presentation.closing ? width : geometry.notchWidth + 16

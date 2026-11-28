@@ -23,10 +23,12 @@ public struct ClockReading: Equatable {
     public let identifier: String
     public let remaining: Int
     public let paused: Bool
-    public init(identifier: String, remaining: Int, paused: Bool) {
+    public let duration: Int?
+    public init(identifier: String, remaining: Int, paused: Bool, duration: Int? = nil) {
         self.identifier = identifier
         self.remaining = remaining
         self.paused = paused
+        self.duration = duration.flatMap { $0 > 0 ? $0 : nil }
     }
     public static func seconds(_ text: String) -> Int? {
         let fields = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)

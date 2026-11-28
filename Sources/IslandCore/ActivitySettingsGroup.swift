@@ -8,7 +8,7 @@ public struct ActivitySettingsGroup: Identifiable {
     public static func available(hasInternalBattery: Bool) -> [Self] {
         var groups = [
             Self(id: "audio", title: "Audio", features: [.volume, .microphoneMute]),
-            Self(id: "display", title: "Display & keyboard", features: [.brightness, .capsLock])
+            Self(id: "display", title: "Display & keyboard", features: [.brightness, .keyboardBrightness, .capsLock])
         ]
         if hasInternalBattery {
             groups.append(Self(id: "battery", title: "Battery", features: [.charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode]))

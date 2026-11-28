@@ -203,6 +203,10 @@ final class ClockMonitor: ObservableObject {
     }
 
     private func publish(_ value: ClockReading?, status: String) {
+        let value = value.map {
+            ClockReading(identifier: $0.identifier, remaining: $0.remaining, paused: $0.paused,
+                         duration: $0.duration ?? originalDurations[$0.identifier])
+        }
         let completedDuration = (value?.remaining ?? last?.remaining).flatMap { remaining in
             remaining <= 1 ? (value?.identifier ?? last?.identifier).flatMap { originalDurations[$0] } : nil
         }

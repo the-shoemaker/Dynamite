@@ -23,6 +23,6 @@ public struct ClockContinuity {
         }
         return ClockReading(identifier: confirmed.identifier,
             remaining: confirmed.paused ? confirmed.remaining : max(0, confirmed.remaining - Int(elapsed)),
-            paused: confirmed.paused)
+            paused: confirmed.paused, duration: confirmed.duration)
     }
 }

@@ -6,13 +6,15 @@ Dynamite turns volume, brightness, Focus changes and other everyday status updat
 
 Built with SwiftUI and AppKit, with a floating pill for displays without a notch.
 
-**1.0 · Apple Silicon · Locally signed, not notarized**
+**1.0.6 · Apple Silicon · Locally signed, not notarized**
 
 [Download Dynamite](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
 ## What it does
 
 - Volume and brightness feedback, including supported external displays and AirPods volume gestures.
+- Keyboard brightness feedback, with optional integration for the Raycast keyboard brightness helper.
+- Optional progress bars for volume, display and keyboard brightness, battery alerts and Clock timers.
 - Microphone mute and unmute feedback for the default Mac input, including input volume set to zero.
 - Caps Lock, charging, battery and Low Power Mode status.
 - Focus changes, Bluetooth connections and real AirPods battery readings when available.
@@ -53,10 +55,10 @@ Permissions belong to each Mac and user. They do not travel with the download. S
 ## Known issues and limits
 
 - The Settings toolbar can briefly show an overflow button when expanding the sidebar. This visual issue is still being worked on.
-- A native popup may flash before Dynamite hides it, particularly the first AirPods volume swipe. macOS updates can change popup ownership and behavior.
+- The native AirPods connection and swipe volume popups can appear alongside Dynamite on macOS 27.2.
 - Clock and Focus use undocumented state formats. Some Clock controls currently depend on English labels. Other languages need testing. One finished Clock timer uses Dynamite's action card; additional simultaneous alerts keep their native controls.
 - AirDrop supports **completed files received in Downloads**, not incoming acceptance, live progress, outgoing transfers or items opened directly in another app.
-- AirPods battery availability varies by model and firmware. Missing readings are omitted rather than guessed.
+- AirPods battery availability varies by model and firmware. The optional case percentage appears when the device reports it.
 - External brightness depends on supported hardware and compatible MonitorControl profiles. Unsupported controls fall back to their existing handling.
 - The low-battery reminder is additional feedback. Apple's critical-battery warning remains enabled.
 - A local signature is not Apple notarization. Gatekeeper exceptions and privacy grants may need attention after a signing-identity change.

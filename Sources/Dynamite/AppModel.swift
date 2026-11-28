@@ -33,6 +33,8 @@ final class AppModel: ObservableObject {
     private let hardwareQueue = DispatchQueue(label: "com.dan.dynomite.hardware", qos: .userInitiated)
     private let audio = AudioController()
     private let brightness = BrightnessController()
+    private let keyboardBacklight = KeyboardBacklightController()
+    private let keyboardBacklightLifecycle = KeyboardBacklightLifecycle()
     private let shades = DisplayShadeController()
     private let battery = BatteryMonitor()
     private let capsLock = CapsLockMonitor()
@@ -67,6 +69,22 @@ final class AppModel: ObservableObject {
         wireless.onConnect = { [weak self] activity in self?.wirelessConnected(activity) }
         internet.onChange = { [weak self] state, announce in self?.internetChanged(state, announce: announce) }
         microphone.onChange = { [weak self] activity in self?.show(activity) }
+        keyboardBacklight.onChange = { [weak self] activity in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.keyboardBacklightLifecycle.allowsMonitoring else { return }
+                self.show(activity)
+            }
+        }
+        keyboardBacklightLifecycle.onAvailabilityChanged = { [weak self] in
+            guard let self else { return }
+            if !self.keyboardBacklightLifecycle.allowsMonitoring,
+               self.island.currentActivity?.feature == .keyboardBrightness {
+                self.removeActivity(.keyboardBrightness)
+            }
+            self.updateKeyboardMonitoring(self.settings.preferences)
+            self.configureMediaKeys(self.settings.preferences)
+        }
+        keyboardBacklightLifecycle.start()
         brightness.onSettled = { [weak self] activity in
             DispatchQueue.main.async { self?.island.updateVisibleActivity(activity) }
         }
@@ -100,7 +118,7 @@ final class AppModel: ObservableObject {
         clock.onChange = { [weak self] reading in
             guard let self else { return }
             self.clockActivity = reading.map { Activity(.clockTimer, value: 0, label: "Timer",
-                symbol: $0.paused ? "play.fill" : "pause.fill", isActive: !$0.paused, remainingSeconds: $0.remaining) }
+                symbol: $0.paused ? "play.fill" : "pause.fill", isActive: !$0.paused, remainingSeconds: $0.remaining, totalDurationSeconds: $0.duration) }
             self.updateCapsLock()
         }
         updater.start()
@@ -119,15 +137,26 @@ final class AppModel: ObservableObject {
             guard let self else { completion(false); return }
             let preferences = self.settings.preferences
             guard !preferences.paused, preferences.preference(for: key.feature).enabled else { completion(false); return }
+            if key.feature == .keyboardBrightness && !self.keyboardBacklightLifecycle.allowsMonitoring {
+                completion(false)
+                return
+            }
             let screen = IslandController.pointerScreen()
             let displayID = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
             let showVividBoost = key.feature == .brightness && preferences.vividCompatibility &&
                 screen.map(VividBridge.supports) == true
             self.hardwareQueue.async { [weak self] in
                 guard let self else { completion(false); return }
-                let activity = key.feature == .volume ? self.audio.adjust(key, fine: fine) :
-                    self.brightness.adjust(key, fine: fine, displayID: displayID, vivid: showVividBoost,
+                if key.feature == .keyboardBrightness {
+                    completion(self.keyboardBacklight.adjust(key, fine: fine))
+                    return
+                }
+                let activity: Activity?
+                switch key.feature {
+                case .volume: activity = self.audio.adjust(key, fine: fine)
+                default: activity = self.brightness.adjust(key, fine: fine, displayID: displayID, vivid: showVividBoost,
                                            smooth: preferences.smoothBrightness, queue: self.hardwareQueue)
+                }
                 completion(activity != nil)
                 if let activity {
                     DispatchQueue.main.async { [weak self] in
@@ -145,6 +174,8 @@ final class AppModel: ObservableObject {
             // A target/low warning takes precedence over a simultaneous connection message.
             if let activity = activities.last { self.show(activity) }
         }
+        settings.$preferences.map { ActivityAppearance($0) }.removeDuplicates()
+            .sink { [weak self] in self?.island.configureAppearance($0) }.store(in: &subscriptions)
         settings.$preferences.removeDuplicates(by: { old, new in
             old.paused == new.paused && old.placement == new.placement &&
             old.keepOfflineVisible == new.keepOfflineVisible && old.internetProbeAddress == new.internetProbeAddress &&
@@ -177,6 +208,7 @@ final class AppModel: ObservableObject {
                 self?.shades.clear()
                 self?.schedule.reset()
                 self?.island.hide(immediately: true)
+                self?.keyboardBacklightLifecycle.systemWillSleep()
                 self?.wireless.stop()
                 self?.internet.stop()
                 self?.onlineAnnouncement?.cancel(); self?.onlineAnnouncement = nil
@@ -193,6 +225,7 @@ final class AppModel: ObservableObject {
         observations.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main) { [weak self] _ in
                 self?.sleeping = false
+                self?.keyboardBacklightLifecycle.systemDidWake()
                 self?.transitions.reset(to: nil)
                 self?.battery.read()
                 self?.capsLock.refresh()
@@ -235,6 +268,7 @@ final class AppModel: ObservableObject {
             if watchVolume { self.audio.startMonitoring(on: self.hardwareQueue) }
             else { self.audio.stopMonitoring() }
         }
+        updateKeyboardMonitoring(preferences)
         if !sleeping && !preferences.paused && preferences.preference(for: .airDrop).enabled { airDrop.start() }
         else { airDrop.stop(); airDropActivity = nil }
         if !sleeping && !preferences.paused && preferences.preference(for: .clockTimer).enabled { clock.start() }
@@ -251,11 +285,7 @@ final class AppModel: ObservableObject {
             shades.clear()
             hardwareQueue.async { [weak self] in self?.brightness.cancelRamps() }
         }
-        mediaKeys.configure(volume: !preferences.paused && preferences.preference(for: .volume).enabled,
-                            brightness: !preferences.paused && preferences.preference(for: .brightness).enabled)
-        if preferences.paused || (!preferences.preference(for: .volume).enabled && !preferences.preference(for: .brightness).enabled) {
-            mediaKeys.stop()
-        } else { mediaKeys.start() }
+        configureMediaKeys(preferences)
         let needsBattery = !preferences.paused && [Feature.charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode].contains {
             preferences.preference(for: $0).enabled
         }
@@ -288,6 +318,26 @@ final class AppModel: ObservableObject {
             capsLockRunning = false
         }
         updateCapsLock()
+    }
+    private func shouldMonitorKeyboard(_ preferences: Preferences) -> Bool {
+        !sleeping && keyboardBacklightLifecycle.allowsMonitoring && !preferences.paused &&
+            preferences.preference(for: .keyboardBrightness).enabled
+    }
+    private func updateKeyboardMonitoring(_ preferences: Preferences) {
+        let enabled = shouldMonitorKeyboard(preferences)
+        hardwareQueue.async { [weak self] in
+            guard let self else { return }
+            if enabled { self.keyboardBacklight.start(on: self.hardwareQueue) }
+            else { self.keyboardBacklight.stop() }
+        }
+    }
+    private func configureMediaKeys(_ preferences: Preferences) {
+        let volume = !sleeping && !preferences.paused && preferences.preference(for: .volume).enabled
+        let display = !sleeping && !preferences.paused && preferences.preference(for: .brightness).enabled
+        let keyboard = shouldMonitorKeyboard(preferences) && !keyboardBacklight.usesRaycast
+        mediaKeys.configure(volume: volume, brightness: display, keyboardBrightness: keyboard)
+        if volume || display || keyboard { mediaKeys.start() }
+        else { mediaKeys.stop() }
     }
     func show(_ activity: Activity) {
         let preferences = settings.preferences
@@ -414,6 +464,7 @@ final class AppModel: ObservableObject {
                     placement: settings.preferences.placement, previewNotch: notch)
     }
     func stop() {
+        keyboardBacklightLifecycle.stop()
         diagnostic.shutdown()
         finishHandoffWork?.cancel(); finishHandoffWork = nil
         finishHandoffDeadline = nil; finishHandoff = TimerFinishHandoff(); hadClockAlert = false
@@ -429,7 +480,7 @@ final class AppModel: ObservableObject {
         onlineAnnouncement?.cancel(); onlineAnnouncement = nil
         connectionAnnouncements.reset()
         bluetooth.stop()
-        hardwareQueue.async { [weak self] in self?.audio.stopMonitoring() }
+        hardwareQueue.async { [weak self] in self?.audio.stopMonitoring(); self?.keyboardBacklight.stop() }
         microphone.stop()
         clock.stop()
         nativeNotifications.stop()

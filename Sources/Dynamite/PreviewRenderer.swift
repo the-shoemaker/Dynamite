@@ -104,6 +104,7 @@ enum PreviewRenderer {
         var timerPanels: [Int] = []
         var primaryPanels: [Int] = []
         var volumePanels: [Int] = []
+        var keyboardPanels: [Int] = []
         let offline = Activity(.internetOffline, value: 0, label: "Internet", isPersistentIndicator: true)
         func check(_ value: Bool, _ label: String) {
             print("\(value ? "PASS" : "FAIL"): \(label)")
@@ -169,6 +170,20 @@ enum PreviewRenderer {
                   "Timer returns after the brief alert expires")
             coordinator.hide(immediately: true)
             check(coordinator.visiblePanelCount == 0, "Stop removes all panels and deadlines")
+            coordinator.show(Activity(keyboardBrightness: 0.025), duration: 0.65, placement: .main)
+            keyboardPanels = coordinator.panelNumbers[.keyboardBrightness] ?? []
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.95) {
+            coordinator.show(Activity(keyboardBrightness: 0.125), duration: 0.65, placement: .main)
+            check(!keyboardPanels.isEmpty && coordinator.panelNumbers[.keyboardBrightness] == keyboardPanels,
+                  "Keyboard brightness repeat updates the same overlay")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.35) {
+            check(coordinator.panelNumbers[.keyboardBrightness] == keyboardPanels,
+                  "Keyboard brightness stays visible past the first change's deadline")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) {
+            check(coordinator.visiblePanelCount == 0, "Keyboard overlay dismisses after the last change")
             completion(passed)
         }
     }
@@ -237,6 +252,7 @@ enum PreviewRenderer {
     static func render(to directory: String) throws {
         let destination = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        try renderAppearanceMatrix(to: destination)
         for notched in [true, false] {
             for dark in [true, false] {
                 let geometry = IslandGeometry(safeTop: notched ? 38 : 0, notchWidth: notched ? 220 : 0, referenceHeight: 38)
@@ -288,6 +304,61 @@ enum PreviewRenderer {
                 try stagePNG.write(to: destination.appendingPathComponent("display-preview-\(name)"))
             }
         }
+    }
+    private static func renderAppearanceMatrix(to destination: URL) throws {
+        var options = Preferences()
+        options.features[.clockTimer] = FeaturePreference(showProgressBar: true)
+        options.showAirPodsCaseBattery = true
+        let rows: [(String, Activity)] = [
+            ("Volume · 0%", Activity(.volume, value: 0)),
+            ("Volume · 65%", Activity(.volume, value: 65)),
+            ("Volume · 100%", Activity(.volume, value: 100)),
+            ("Volume · bar off", Activity(.volume, value: 65, showsProgressBar: false)),
+            ("Display brightness", Activity(.brightness, value: 65)),
+            ("Vivid brightness", Activity(.brightness, value: 100, isBoosted: true)),
+            ("Keyboard brightness", Activity.preview(.keyboardBrightness)),
+            ("Charging", Activity.preview(.charging)),
+            ("Power disconnected", Activity.preview(.powerDisconnected)),
+            ("Charge target", Activity.preview(.chargeTarget)),
+            ("Low battery", Activity.preview(.lowBattery)),
+            ("Low Power Mode", Activity.preview(.lowPowerMode)),
+            ("Timer · bar on", Activity.preview(.clockTimer, preferences: options)),
+            ("Timer · paused / long", Activity(.clockTimer, value: 0, isActive: false, remainingSeconds: 359999, totalDurationSeconds: 400000, showsProgressBar: true)),
+            ("Timer · bar off", Activity.preview(.clockTimer)),
+            ("AirPods · case on", Activity.preview(.airPods, preferences: options)),
+            ("AirPods · case off", Activity.preview(.airPods)),
+            ("AirPods · case unavailable", Activity(.airPods, value: 75, symbol: "airpodspro", showsAirPodsCaseBattery: true)),
+            ("AirPods · earbuds unavailable", Activity(.airPods, value: 0, symbol: "airpodspro", showsPercentage: false, caseBatteryPercentage: 100, showsAirPodsCaseBattery: true))
+        ]
+        for notched in [true, false] {
+            let geometry = IslandGeometry(safeTop: notched ? 38 : 0, notchWidth: notched ? 220 : 0, referenceHeight: 38)
+            let content = VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.0).font(.system(size: 10)).foregroundStyle(.secondary)
+                        IslandSurface(activity: row.1, geometry: geometry)
+                            .frame(width: 600, height: 50, alignment: .top)
+                    }
+                }
+            }.padding(20).background(Color(white: 0.12)).environment(\.colorScheme, .dark)
+                .transaction { $0.animation = nil; $0.disablesAnimations = true }
+            try writePNG(content, to: destination.appendingPathComponent("appearance-\(notched ? "notch" : "pill").png"))
+            let stages = VStack(spacing: 20) {
+                ForEach([Feature.keyboardBrightness, .airPods, .clockTimer], id: \.self) { feature in
+                    DisplayPreviewScene(activity: Activity.preview(feature, preferences: options), notched: notched, blackBackground: false, animate: false)
+                        .frame(width: 520)
+                }
+            }.padding(14).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark)
+                .transaction { $0.animation = nil; $0.disablesAnimations = true }
+            try writePNG(stages, to: destination.appendingPathComponent("appearance-settings-\(notched ? "notch" : "pill").png"))
+        }
+    }
+    private static func writePNG<V: View>(_ content: V, to url: URL) throws {
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff), let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        try png.write(to: url)
     }
 }
 

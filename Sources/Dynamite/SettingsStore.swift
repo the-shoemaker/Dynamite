@@ -50,4 +50,10 @@ final class SettingsStore: ObservableObject {
         pref.duration = ActivityDuration.validated(duration)
         preferences.features[feature] = pref
     }
+    func setProgressBar(_ feature: Feature, _ enabled: Bool) {
+        guard feature.supportsProgressBar else { return }
+        var pref = preferences.preference(for: feature)
+        pref.showProgressBar = enabled
+        preferences.features[feature] = pref
+    }
 }
