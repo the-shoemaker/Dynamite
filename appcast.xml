@@ -4,6 +4,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.0.6</title>
+      <pubDate>Sat, 28 Nov 2026 13:38:55 +0100</pubDate>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>1.0.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description>&lt;ul&gt;
+&lt;li&gt;Optional progress bars for volume, display and keyboard brightness, battery alerts, and Clock timers.&lt;/li&gt;
+&lt;li&gt;Keyboard brightness feedback stays quiet after wake or unlock and supports the Raycast keyboard brightness helper when installed.&lt;/li&gt;
+&lt;li&gt;Optional AirPods charging case percentage when available.&lt;/li&gt;
+&lt;li&gt;Improved audio route recovery. Native AirPods connection and swipe volume popups can still appear on macOS 27.2.&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.6/Dynamite-15.zip" length="2811902" type="application/octet-stream" sparkle:edSignature="kec0Poz1/fTj2+NlOJoEra2tjlv0bZ6lKFISfjkwwoIhNr9v+7C8p4WDaVK/rt4aDUXPxDr2fMm427gr4++5AQ=="></enclosure>
+    </item>
+    <item>
       <title>1.0.1</title>
       <pubDate>Sun, 18 Oct 2026 12:02:22 +0200</pubDate>
       <sparkle:version>10</sparkle:version>
@@ -44,6 +60,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: sxKwClVtfNPFJe3DDvwsPWyZjrQJRNWx7M4zInVHnOhS/ic4hRGGma6MqAwi0VFTNCW8Ub3D2RDGIoxjo3tqDA==
-length: 4800
+edSignature: CTYcCPwd+Hvss9+U209tOfxQDM+7sdtUL+bR6lxhcGdHzqRqdqru5HXlT8fMzgI66tZKE39aQOAuVcN/Q7LlAw==
+length: 5988
 -->
