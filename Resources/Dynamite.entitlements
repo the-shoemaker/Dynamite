@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hardened runtime blocks DYLD_* injection and debugger attachment.
+	     The locally signed build has no Team ID, so Sparkle's vendor-signed
+	     framework cannot pass library validation; this exception allows only
+	     signed libraries the app itself links or loads. Remove it once the app
+	     and Sparkle are signed with one Developer ID team. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

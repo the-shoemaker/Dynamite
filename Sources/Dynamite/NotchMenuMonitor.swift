@@ -22,6 +22,9 @@ final class NotchMenuMonitor {
                 let monitor = Unmanaged<NotchMenuMonitor>.fromOpaque(context).takeUnretainedValue()
                 let location = event.location
                 let wasTracking = monitor.trackingMenu
+                // Outside menu tracking only right-button release matters. The tap
+                // runs on the main run loop, so skip the extra hop for every other click.
+                guard type == .rightMouseUp || wasTracking else { return Unmanaged.passUnretained(event) }
                 RunLoop.main.perform(inModes: [.common]) { [weak monitor] in
                     let top = NSScreen.screens.first?.frame.maxY ?? 0
                     monitor?.handleMouse(type, at: NSPoint(x: location.x, y: top - location.y), wasTracking: wasTracking)

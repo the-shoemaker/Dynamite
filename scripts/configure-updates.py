@@ -20,7 +20,8 @@ def configure(info, env):
         if len(base64.b64decode(public_key, validate=True)) != 32:
             raise ValueError("Sparkle's public Ed25519 key must contain 32 bytes.")
         info.update(SUFeedURL=feed, SUPublicEDKey=public_key,
-                    SUVerifyUpdateBeforeExtraction=True, SUEnableAutomaticChecks=False,
+                    SUVerifyUpdateBeforeExtraction=True, SURequireSignedFeed=True,
+                    SUEnableAutomaticChecks=False,
                     SUSendProfileInfo=False)
     for variable, key in [("DYNOMITE_VERSION", "CFBundleShortVersionString"),
                           ("DYNOMITE_BUILD_NUMBER", "CFBundleVersion")]:

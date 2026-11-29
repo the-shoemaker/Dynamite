@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import Combine
 
@@ -68,9 +69,17 @@ final class AirDropMonitor: ObservableObject {
     }
     func openReceived() {
         guard let urls = transfer?.urls, !urls.isEmpty else { return }
-        if urls.count == 1 { NSWorkspace.shared.open(urls[0]) }
+        // Apps, installers, and scripts are revealed rather than launched: any
+        // local process can label a Downloads file as an AirDrop receipt.
+        if urls.count == 1, !Self.isExecutableContent(urls[0]) { NSWorkspace.shared.open(urls[0]) }
         else { NSWorkspace.shared.activateFileViewerSelecting(urls) }
         dismiss()
+    }
+    static func isExecutableContent(_ url: URL) -> Bool {
+        let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
+        let risky: [UTType] = [.application, .applicationBundle, .executable, .script, .shellScript, .package, .diskImage]
+        if let type, risky.contains(where: { type.conforms(to: $0) }) { return true }
+        return ["pkg", "mpkg", "command", "tool", "terminal", "workflow", "scpt", "jar"].contains(url.pathExtension.lowercased())
     }
     func revealReceived() {
         guard let urls = transfer?.urls, !urls.isEmpty else { return }

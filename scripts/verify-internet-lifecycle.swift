@@ -69,13 +69,28 @@ struct VerifyInternetLifecycle {
         RunLoop.current.run(until: Date().addingTimeInterval(2.4))
         precondition(probe.requests.count == before, "Stopped confirmation deadline sent another ping")
         // Check the actual ping invocation without sending traffic outside this Mac.
-        let live = InternetPing()
-        var result: Bool?
-        live.start(address: "127.0.0.1") { result = $0 }
-        let deadline = Date().addingTimeInterval(4)
-        while result == nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        live.cancel()
-        precondition(result == true, "Loopback ICMP probe failed")
-        print("Internet lifecycle: quiet baseline, coalesced path bursts, no-route silence, no overlapping probes, packet loss confirmation, immediate recovery, stale callbacks, target changes, stop/restart and real loopback ping passed")
+        func ping(_ address: String, socket: Bool, timeout: TimeInterval = 2) -> (Bool?, TimeInterval) {
+            let live = InternetPing(timeout: timeout)
+            live.allowsSocket = socket
+            var result: Bool?
+            let started = Date()
+            live.start(address: address) { result = $0 }
+            let deadline = Date().addingTimeInterval(4)
+            while result == nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+            live.cancel()
+            return (result, Date().timeIntervalSince(started))
+        }
+        precondition(InternetPing.checksum(InternetPing.echoRequest(identifier: 0x1234, sequence: 7)) == 0, "Echo checksum invalid")
+        precondition(ping("127.0.0.1", socket: true).0 == true, "In-process loopback ICMP probe failed")
+        precondition(ping("127.0.0.1", socket: false).0 == true, "Fallback loopback ping failed")
+        // TEST-NET-1 is never routed to a responder; the bounded deadline must report failure.
+        let silent = ping("192.0.2.1", socket: true, timeout: 0.5)
+        precondition(silent.0 == false && silent.1 < 1.5, "Unanswered probe did not time out")
+        // Repeated probes must not leak descriptors.
+        let descriptorsBefore = (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0
+        for _ in 0..<50 { precondition(ping("127.0.0.1", socket: true).0 == true) }
+        let after = (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0
+        precondition(after <= descriptorsBefore + 1, "ICMP probe leaked descriptors: \(descriptorsBefore) -> \(after)")
+        print("Internet lifecycle: quiet baseline, coalesced path bursts, no-route silence, no overlapping probes, packet loss confirmation, immediate recovery, stale callbacks, target changes, stop/restart and real in-process and fallback loopback pings, timeout and descriptor reuse passed")
     }
 }

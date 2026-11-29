@@ -16,8 +16,15 @@ protocol KeyboardBacklightAccess: AnyObject {
 final class KeyboardBacklightController {
     var onChange: ((Activity) -> Void)?
     private let access: any KeyboardBacklightAccess
-    private let raycast: RaycastKeyboardBrightness?
-    var usesRaycast: Bool { raycast != nil }
+    private var raycast: RaycastKeyboardBrightness?
+    var usesRaycast: Bool { raycast != nil } // Hardware queue after start.
+    /// Hardware queue. Replaces the helper and restarts monitoring if it was running.
+    func replaceRaycast(_ helper: RaycastKeyboardBrightness?) {
+        let running = queue
+        if running != nil { stop() }
+        raycast = helper
+        if let running { start(on: running) }
+    }
     private var queue: DispatchQueue?
     private var generation = UUID()
     private var pending: DispatchWorkItem?

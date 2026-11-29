@@ -39,6 +39,10 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         var callbacks: [(Int?) -> Void]
     }
     private var pendingCaseReports: [String: CaseReportRequest] = [:]
+    /// `system_profiler` costs seconds of CPU across helper processes. A case
+    /// level changes slowly, so reuse a report for two minutes (an unavailable
+    /// report for 30 seconds) across reconnects and shortcut presses.
+    private var caseReportCache: [String: (level: Int?, time: TimeInterval)] = [:]
     private var running = false
     private var generation = UUID()
     private let reads = DispatchQueue(label: "com.dan.dynomite.bluetooth", qos: .utility)
@@ -298,6 +302,11 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         }
     }
     private func readCaseReport(for identifier: String, completion: @escaping (Int?) -> Void) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let cached = caseReportCache[identifier], now - cached.time < (cached.level == nil ? 30 : 120) {
+            completion(cached.level)
+            return
+        }
         if pendingCaseReports[identifier] != nil {
             pendingCaseReports[identifier]?.callbacks.append(completion)
             return
@@ -310,6 +319,7 @@ final class BluetoothMonitor: NSObject, ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.running, self.generation == token,
                       self.pendingCaseReports[identifier]?.id == requestID else { return }
+                self.caseReportCache[identifier] = (level, ProcessInfo.processInfo.systemUptime)
                 self.pendingCaseReports.removeValue(forKey: identifier)?.callbacks.forEach { $0(level) }
             }
         }

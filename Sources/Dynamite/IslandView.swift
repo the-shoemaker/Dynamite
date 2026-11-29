@@ -317,6 +317,14 @@ struct NotchOutlineMask: ViewModifier {
 }
 
 enum IslandLayout {
+    // Built once: layout runs several times per frame and on hover checks.
+    // Measure the timer with the same rounded, tabular-digit face it is drawn with,
+    // so the wing does not change width as digits change.
+    private static let timerFont: NSFont = {
+        let base = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 13) } ?? base
+    }()
+    private static let labelFont = NSFont.systemFont(ofSize: 11, weight: .medium)
     static func showsLabel(_ activity: Activity, geometry: IslandGeometry) -> Bool {
         !geometry.isNotched && !activity.displaysProgressBar && !activity.displaysAirPodsCase && activity.feature != .volume && activity.feature != .brightness && activity.feature != .keyboardBrightness && activity.feature != .capsLock && activity.feature != .clockTimer && activity.feature != .microphoneMute && activity.feature != .airDrop && activity.feature != .dateTime
     }
@@ -324,7 +332,7 @@ enum IslandLayout {
         if activity.feature == .dateTime { return geometry.isNotched ? (116, 116) : (91, 91) }
         if activity.displaysProgressBar {
             let timeWidth = activity.remainingSeconds.map {
-                ceil((ClockReading.formatted($0) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width)
+                ceil((ClockReading.formatted($0) as NSString).size(withAttributes: [.font: timerFont]).width)
             } ?? 38
             let wing = geometry.isNotched ? 100.0 : 96.0
             return (max(wing, (geometry.isNotched ? 26 : 18) + 22 + 6 + timeWidth + 8), wing)
@@ -335,7 +343,7 @@ enum IslandLayout {
             return activity.feature == .airPods && !activity.showsPercentage ? (84, 84) : geometry.widths(for: activity.feature)
         }
         let labelWidth = showsLabel(activity, geometry: geometry) ?
-            ceil((activity.label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width) + 6 : 0
+            ceil((activity.label as NSString).size(withAttributes: [.font: labelFont]).width) + 6 : 0
         return (18 + 22 + labelWidth + 8, [.internetOffline, .internetOnline, .hotspot, .wifi, .bluetooth, .clockTimer, .microphoneMute, .airDrop].contains(activity.feature) || !activity.showsPercentage ? 84 : 68)
     }
 }

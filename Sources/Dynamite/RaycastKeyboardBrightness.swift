@@ -28,10 +28,25 @@ final class RaycastKeyboardBrightness {
     private struct Hold: Decodable { let pid: Int32 }
     private struct Reading: Decodable { let brightness: Double }
 
+    /// Set for the installed helper: the file identity that passed verification.
+    /// A changed file is re-verified before it runs again.
+    private var verifiedStamp: RaycastHelperTrust.Stamp?
+
+    /// Only a helper that passes `RaycastHelperTrust` is used.
     static func installed() -> RaycastKeyboardBrightness? {
-        let url = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/raycast/extensions/keyboard-brightness/assets/keyboard")
-        return FileManager.default.isExecutableFile(atPath: url.path) ? RaycastKeyboardBrightness(executable: url) : nil
+        let url = RaycastHelperTrust.url
+        guard RaycastHelperTrust.status(at: url) == .trusted, let stamp = RaycastHelperTrust.stamp(url) else { return nil }
+        let helper = RaycastKeyboardBrightness(executable: url)
+        helper.verifiedStamp = stamp
+        return helper
+    }
+    private func executableStillTrusted() -> Bool {
+        guard let verifiedStamp else { return true } // Injected helpers in lifecycle checks.
+        let current = RaycastHelperTrust.stamp(executable)
+        if current == verifiedStamp { return true }
+        guard let current, RaycastHelperTrust.status(at: executable) == .trusted else { return false }
+        self.verifiedStamp = current
+        return true
     }
 
     init(executable: URL, holdDirectory: URL = FileManager.default.temporaryDirectory) {
@@ -111,6 +126,7 @@ final class RaycastKeyboardBrightness {
     private func read() {
         guard let queue else { return }
         guard process == nil else { needsRead = true; return }
+        guard executableStillTrusted() else { return }
         let token = generation
         let command = Process()
         let output = Pipe()

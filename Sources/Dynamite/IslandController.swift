@@ -236,7 +236,8 @@ final class IslandController {
     }
     func updateVisibleActivity(_ activity: Activity) {
         guard currentFeature == activity.feature,
-              presentation.activity?.sourceDisplayID == activity.sourceDisplayID else { return }
+              presentation.activity?.sourceDisplayID == activity.sourceDisplayID,
+              presentation.activity != activity else { return }
         presentation.activity = activity
     }
     func hide(immediately: Bool = false) {
@@ -278,8 +279,7 @@ final class IslandController {
             DispatchQueue.main.async { [weak self] in self?.onClockHoverChanged?() }
         }
         presentation.hoveredScreens = []
-        if let hoverGlobal { NSEvent.removeMonitor(hoverGlobal) }; hoverGlobal = nil
-        if let hoverLocal { NSEvent.removeMonitor(hoverLocal) }; hoverLocal = nil
+        removeHoverMonitors()
         if let escapeGlobal { NSEvent.removeMonitor(escapeGlobal) }; escapeGlobal = nil
         if let escapeLocal { NSEvent.removeMonitor(escapeLocal) }; escapeLocal = nil
         if let outsideGlobal { NSEvent.removeMonitor(outsideGlobal) }; outsideGlobal = nil
@@ -315,8 +315,7 @@ final class IslandController {
     }
     private func configureHoverMonitoring() {
         guard expandedTransfer || expandedClock || presentation.activity?.feature == .clockTimer else {
-            if let hoverGlobal { NSEvent.removeMonitor(hoverGlobal) }; hoverGlobal = nil
-            if let hoverLocal { NSEvent.removeMonitor(hoverLocal) }; hoverLocal = nil
+            removeHoverMonitors()
             return
         }
         guard hoverGlobal == nil, hoverLocal == nil else { return }
@@ -325,6 +324,10 @@ final class IslandController {
         hoverLocal = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             self?.updateHover(); return event
         }
+    }
+    private func removeHoverMonitors() {
+        if let hoverGlobal { NSEvent.removeMonitor(hoverGlobal) }; hoverGlobal = nil
+        if let hoverLocal { NSEvent.removeMonitor(hoverLocal) }; hoverLocal = nil
     }
     private func updateHover() {
         guard let activity = presentation.activity else { return }
@@ -405,5 +408,8 @@ final class IslandController {
         screenIDs = screens.map(Self.id)
         displayLayouts = screens.map(layout)
     }
-    deinit { compactWork?.cancel(); dismissTimer?.invalidate(); closeTimer?.invalidate(); revealWork?.cancel(); transitionWork?.cancel() }
+    deinit {
+        compactWork?.cancel(); dismissTimer?.invalidate(); closeTimer?.invalidate(); revealWork?.cancel(); transitionWork?.cancel()
+        [hoverGlobal, hoverLocal, escapeGlobal, escapeLocal, outsideGlobal, outsideLocal].compactMap { $0 }.forEach(NSEvent.removeMonitor)
+    }
 }

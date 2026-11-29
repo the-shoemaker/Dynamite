@@ -24,6 +24,7 @@ class UpdateConfigurationTests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'com.example.App')
         self.assertEqual(info['CFBundleVersion'], '42')
         self.assertTrue(info['SUVerifyUpdateBeforeExtraction'])
+        self.assertTrue(info['SURequireSignedFeed'])
         self.assertFalse(info['SUSendProfileInfo'])
         self.assertFalse(info['SUEnableAutomaticChecks'])
 

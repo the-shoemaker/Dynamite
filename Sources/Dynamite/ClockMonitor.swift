@@ -268,6 +268,9 @@ final class ClockMonitor: ObservableObject {
                   Self.acceptsMenuAction(expected, current: current.reading, cancel: cancel) else { return }
             AXUIElementPerformAction(cancel ? current.cancel : current.pause, kAXPressAction as CFString)
             self.requestRead(refreshPreferences: true)
+            self.controlGeneration = UUID()
+            self.confirmPress(cancel: cancel, identifier: expected.identifier, wasPaused: current.reading.paused,
+                              pid: pid, token: self.controlGeneration)
         }
     }
     private func controllableTimer(_ pid: pid_t, identifier: String?) -> (reading: ClockReading, pause: AXUIElement, cancel: AXUIElement)? {
@@ -295,10 +298,11 @@ final class ClockMonitor: ObservableObject {
         cachedNodes = nil
         if let pid = processID {
             let current = sample(pid)
-            if current.reading?.identifier == identifier,
+            if let reading = current.reading, reading.identifier == identifier,
                let button = cancel ? current.cancel : current.pause {
                 AXUIElementPerformAction(button, kAXPressAction as CFString)
                 requestRead(refreshPreferences: true)
+                confirmPress(cancel: cancel, identifier: identifier, wasPaused: reading.paused, pid: pid, token: token)
                 return
             }
         }
@@ -312,6 +316,47 @@ final class ClockMonitor: ObservableObject {
         // it on stop, a newer action, or a different mirrored timer.
         queue.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             self?.perform(cancel: cancel, identifier: identifier, attempt: attempt + 1, token: token)
+        }
+    }
+    /// Stage Manager keeps an inactive Clock window offstage, and Clock ignores
+    /// Accessibility presses there. If the press had no effect, bring Clock
+    /// forward for one press, then return to the app that was in front.
+    private func confirmPress(cancel: Bool, identifier: String, wasPaused: Bool, pid: pid_t, token: UUID) {
+        queue.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.running, self.controlGeneration == token, self.processID == pid else { return }
+            self.cachedNodes = nil
+            let now = self.sample(pid).reading
+            let reacted = cancel ? now?.identifier != identifier : (now.map { $0.identifier != identifier || $0.paused != wasPaused } ?? false)
+            guard !reacted else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let clock = NSRunningApplication(processIdentifier: pid), let clockURL = clock.bundleURL else { return }
+                let previous = NSWorkspace.shared.frontmostApplication
+                guard previous?.processIdentifier != pid else { return }
+                // LaunchServices may activate another app; a background accessory
+                // app's own activate() request can be declined by macOS.
+                let foreground = NSWorkspace.OpenConfiguration()
+                foreground.activates = true
+                NSWorkspace.shared.openApplication(at: clockURL, configuration: foreground) { [weak self] _, _ in
+                    guard let self else { return }
+                    self.queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        guard let self, self.running, self.controlGeneration == token else { return }
+                        self.cachedNodes = nil
+                        let fresh = self.sample(pid)
+                        if fresh.reading?.identifier == identifier, let button = cancel ? fresh.cancel : fresh.pause {
+                            AXUIElementPerformAction(button, kAXPressAction as CFString)
+                            self.requestRead(refreshPreferences: true)
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            // Return only if the user has not switched apps meanwhile.
+                            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                                  let previous, let url = previous.bundleURL else { return }
+                            let back = NSWorkspace.OpenConfiguration()
+                            back.activates = true
+                            NSWorkspace.shared.openApplication(at: url, configuration: back)
+                        }
+                    }
+                }
+            }
         }
     }
     private func refreshWindowObservations() {

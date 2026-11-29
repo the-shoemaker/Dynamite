@@ -118,7 +118,9 @@ final class AirDropReceiptMonitor {
             }
             publishWork = work
             queue.asyncAfter(deadline: .now() + 0.45, execute: work)
-        } else if attempt < 3 {
+        } else if attempt < 3 && !hasQuarantine(url) {
+            // Metadata may trail the file. A file already quarantined by another
+            // app (every browser download) will not become an AirDrop receipt.
             retrying.insert(url)
             queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, self.generation == token else { return }
@@ -133,6 +135,9 @@ final class AirDropReceiptMonitor {
               let device = attributes[.systemNumber] as? NSNumber,
               let inode = attributes[.systemFileNumber] as? NSNumber else { return nil }
         return "\(device):\(inode)"
+    }
+    private func hasQuarantine(_ url: URL) -> Bool {
+        getxattr(url.path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) > 0
     }
     private func receiptIdentifier(_ url: URL) -> String? {
         var buffer = [UInt8](repeating: 0, count: 1024)

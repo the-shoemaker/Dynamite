@@ -63,10 +63,10 @@ elif [[ -f "$signing_dir/identity.sha1" && -f "$signing_dir/signing.keychain-db"
     signing_password="$(cat "$signing_dir/password")"
     security unlock-keychain -p "$signing_password" "$signing_dir/signing.keychain-db"
     codesign --force --sign "$signing_identity" --keychain "$signing_dir/signing.keychain-db" \
-        --timestamp=none --identifier com.dan.dynomite \
+        --timestamp=none --identifier com.dan.dynomite --options runtime --entitlements Resources/Dynamite.entitlements \
         --requirements "=designated => identifier \"com.dan.dynomite\" and certificate leaf = H\"${signing_identity}\"" "$app"
 else
-    codesign --force --sign - --identifier com.dan.dynomite "$app"
+    codesign --force --sign - --identifier com.dan.dynomite --options runtime --entitlements Resources/Dynamite.entitlements "$app"
     print 'Ad-hoc build: Accessibility may reset. Run scripts/setup-signing.sh once for a stable local identity.'
 fi
 print "Built $app"

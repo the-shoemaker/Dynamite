@@ -83,3 +83,38 @@ struct ConnectedDeviceRow: View {
         if let level { Text("\(label) \(level)%").monospacedDigit() }
     }
 }
+
+struct ClockIntegrationRow: View {
+    @ObservedObject var monitor: ClockMonitor
+    var body: some View {
+        IntegrationStatusRow(title: "Clock", symbol: "timer", tint: .orange,
+                             value: monitor.reading == nil && monitor.status == "Waiting for a Clock timer" ? "No active timer" : monitor.status)
+    }
+}
+
+/// Shown only when the Raycast Keyboard Brightness extension is installed.
+struct RaycastHelperRow: View {
+    let status: RaycastHelperTrust.Status
+    let trust: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "light.max").foregroundStyle(.yellow).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Raycast keyboard brightness")
+                if status == .changed {
+                    Text("The extension's helper changed since it was last used. Use it only if you updated the extension.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if status == .unsafe {
+                    Text("Not used: the helper is unsigned, modified, or writable by other users.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer()
+            switch status {
+            case .changed: Button("Use New Helper", action: trust).controlSize(.small)
+            case .trusted: Text("In use").foregroundStyle(.secondary)
+            default: Text("Not used").foregroundStyle(.secondary)
+            }
+        }
+    }
+}

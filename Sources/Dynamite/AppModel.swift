@@ -35,9 +35,12 @@ final class AppModel: ObservableObject {
     private let audio = AudioController()
     private let brightness = BrightnessController()
     private let keyboardBacklight = KeyboardBacklightController()
+    /// Main-thread copy; the controller's helper changes on the hardware queue.
+    private lazy var keyboardUsesRaycast = keyboardBacklight.usesRaycast
+    @Published private(set) var raycastHelperStatus = RaycastHelperTrust.Status.absent
     private let keyboardBacklightLifecycle = KeyboardBacklightLifecycle()
     private let dateTimeAlerts = DateTimeAlerts()
-    private var dateTimeScreenAwake = true
+    private var screensAwake = true
     private var shortcutRequest = UUID()
     private let shades = DisplayShadeController()
     private let battery = BatteryMonitor()
@@ -175,7 +178,7 @@ final class AppModel: ObservableObject {
         }
         battery.onChange = { [weak self] snapshot in
             guard let self else { return }
-            self.batteryPercent = snapshot.percent
+            if self.batteryPercent != snapshot.percent { self.batteryPercent = snapshot.percent }
             let activities = self.transitions.consume(snapshot, preferences: self.settings.preferences)
             // A target/low warning takes precedence over a simultaneous connection message.
             if let activity = activities.last { self.show(activity) }
@@ -241,8 +244,10 @@ final class AppModel: ObservableObject {
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
             observations.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
-                self.dateTimeScreenAwake = name == NSWorkspace.screensDidWakeNotification
-                self.configureActivityTriggers(self.settings.preferences)
+                self.screensAwake = name == NSWorkspace.screensDidWakeNotification
+                // Reconcile also pauses the internet probe while displays sleep
+                // and checks immediately when they wake.
+                self.reconcile(self.settings.preferences)
             })
         }
         for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
@@ -260,9 +265,29 @@ final class AppModel: ObservableObject {
                 self?.wireless.resetBaseline()
                 self?.reconcile(self?.settings.preferences ?? Preferences())
             })
+        raycastHelperStatus = RaycastHelperTrust.status()
+        _ = keyboardUsesRaycast // Capture before the hardware queue can replace the helper.
         reconcile(settings.preferences)
     }
+    /// Re-checks the Raycast keyboard helper; `trust` pins the current file
+    /// after the user reviewed a changed helper in Settings.
+    func refreshRaycastHelper(trust: Bool = false) {
+        if trust { RaycastHelperTrust.trustCurrent() }
+        let status = RaycastHelperTrust.status()
+        raycastHelperStatus = status
+        guard (status == .trusted) != keyboardUsesRaycast else { return }
+        hardwareQueue.async { [weak self] in
+            guard let self else { return }
+            self.keyboardBacklight.replaceRaycast(status == .trusted ? .installed() : nil)
+            let uses = self.keyboardBacklight.usesRaycast
+            DispatchQueue.main.async {
+                self.keyboardUsesRaycast = uses
+                self.configureMediaKeys(self.settings.preferences)
+            }
+        }
+    }
     func refreshConnections() {
+        refreshRaycastHelper()
         reconcile(settings.preferences)
         wireless.refresh()
         internet.refresh()
@@ -272,7 +297,7 @@ final class AppModel: ObservableObject {
     }
     private func reconcile(_ preferences: Preferences) {
         configureActivityTriggers(preferences)
-        let watchInternet = !sleeping && !preferences.paused &&
+        let watchInternet = !sleeping && screensAwake && !preferences.paused &&
             [.internetOffline, .internetOnline].contains { preferences.preference(for: $0).enabled }
         if watchInternet {
             if internet.start(address: preferences.internetProbeAddress) {
@@ -362,7 +387,7 @@ final class AppModel: ObservableObject {
             }
         }
         hotKeys.configure(bindings)
-        let schedule = active && dateTimeScreenAwake && preferences.preference(for: .dateTime).enabled
+        let schedule = active && screensAwake && preferences.preference(for: .dateTime).enabled
             ? preferences.dateTimeSchedule : .off
         dateTimeAlerts.configure(schedule: schedule, minutes: preferences.dateTimeIntervalMinutes)
     }
@@ -452,7 +477,7 @@ final class AppModel: ObservableObject {
     private func configureMediaKeys(_ preferences: Preferences) {
         let volume = !sleeping && !preferences.paused && preferences.preference(for: .volume).enabled
         let display = !sleeping && !preferences.paused && preferences.preference(for: .brightness).enabled
-        let keyboard = shouldMonitorKeyboard(preferences) && !keyboardBacklight.usesRaycast
+        let keyboard = shouldMonitorKeyboard(preferences) && !keyboardUsesRaycast
         mediaKeys.configure(volume: volume, brightness: display, keyboardBrightness: keyboard)
         if volume || display || keyboard { mediaKeys.start() }
         else { mediaKeys.stop() }

@@ -12,7 +12,9 @@ struct SettingsView: View {
     @ObservedObject var loginItem: LoginItemController
     @ObservedObject var wireless: WirelessMonitor
     @ObservedObject var bluetooth: BluetoothMonitor
-    @ObservedObject var clock: ClockMonitor
+    // Not observed here: Clock publishes every second while a timer runs.
+    // Only ClockIntegrationRow observes it, so the rest of Settings stays still.
+    let clock: ClockMonitor
     @ObservedObject var focus: FocusMonitor
     @ObservedObject var airDrop: AirDropMonitor
     var onSetup: () -> Void = {}
@@ -346,9 +348,11 @@ struct SettingsView: View {
                 InternetIntegrationRow(monitor: model.internet)
                 IntegrationStatusRow(title: "Focus", symbol: "moon.fill", tint: .purple,
                                      value: focus.status == "Focus off" ? "Off" : focus.status == "Focus on" ? "On" : focus.status)
-                IntegrationStatusRow(title: "Clock", symbol: "timer", tint: .orange,
-                                     value: clock.reading == nil && clock.status == "Waiting for a Clock timer" ? "No active timer" : clock.status)
+                ClockIntegrationRow(monitor: clock)
                 MicrophoneIntegrationRow(monitor: model.microphone)
+                if model.raycastHelperStatus != .absent {
+                    RaycastHelperRow(status: model.raycastHelperStatus) { model.refreshRaycastHelper(trust: true) }
+                }
             } header: {
                 Text("Current state")
             } footer: {
