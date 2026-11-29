@@ -5,6 +5,7 @@ import IslandCore
 /// File events only. Full Disk Access is requested in settings, never bypassed.
 final class FocusMonitor: ObservableObject {
     @Published private(set) var status = "Off"
+    private(set) var currentReading: FocusReading?
     var onChange: ((Activity) -> Void)?
     var onAvailability: ((Bool) -> Void)?
     private var available = false
@@ -48,7 +49,7 @@ final class FocusMonitor: ObservableObject {
             setAvailability(true)
             let old = previous
             previous = reading
-            publish(reading == .off ? "Focus off" : "Focus on")
+            publish(reading == .off ? "Focus off" : "Focus on", reading: reading)
             guard let old, old != reading else { return }
             let identifier: String
             let active: Bool
@@ -58,14 +59,7 @@ final class FocusMonitor: ObservableObject {
                 guard case .active(let id) = old else { return }
                 identifier = id; active = false
             }
-            let known: [String: (String, String)] = [
-                "com.apple.donotdisturb.mode.default": ("Do Not Disturb", "moon.fill"),
-                "com.apple.focus.work": ("Work", "briefcase.fill"),
-                "com.apple.focus.personal": ("Personal", "person.fill"),
-                "com.apple.sleep.sleep-mode": ("Sleep", "bed.double.fill")
-            ]
-            let appearance = known[identifier] ?? ("Focus", "moon.fill")
-            let activity = Activity(.focus, value: 0, label: appearance.0, symbol: appearance.1, isActive: active)
+            let activity = Self.activity(identifier: identifier, active: active)
             DispatchQueue.main.async { [weak self] in self?.onChange?(activity) }
         } catch let error as CocoaError where error.code == .fileReadNoPermission {
             setAvailability(false)
@@ -76,10 +70,32 @@ final class FocusMonitor: ObservableObject {
             publish("Focus data unavailable")
         }
     }
+    func currentActivity() -> Activity? {
+        switch currentReading {
+        case .active(let identifier)?: return Self.activity(identifier: identifier, active: true)
+        case .off?: return Self.activity(identifier: "", active: false)
+        case nil: return nil
+        }
+    }
+    private static func activity(identifier: String, active: Bool) -> Activity {
+        let known: [String: (String, String)] = [
+            "com.apple.donotdisturb.mode.default": ("Do Not Disturb", "moon.fill"),
+            "com.apple.focus.work": ("Work", "briefcase.fill"),
+            "com.apple.focus.personal": ("Personal", "person.fill"),
+            "com.apple.sleep.sleep-mode": ("Sleep", "bed.double.fill")
+        ]
+        let appearance = known[identifier] ?? ("Focus", "moon.fill")
+        return Activity(.focus, value: 0, label: appearance.0, symbol: appearance.1, isActive: active)
+    }
     private func setAvailability(_ value: Bool) {
         guard available != value else { return }
         available = value
         DispatchQueue.main.async { [weak self] in self?.onAvailability?(value) }
     }
-    private func publish(_ value: String) { DispatchQueue.main.async { [weak self] in self?.status = value } }
+    private func publish(_ value: String, reading: FocusReading? = nil) {
+        DispatchQueue.main.async { [weak self] in
+            self?.status = value
+            self?.currentReading = reading
+        }
+    }
 }

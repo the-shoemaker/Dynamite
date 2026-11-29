@@ -64,6 +64,7 @@ final class AudioController {
         }
         return Control(device: device, properties: properties, values: values)
     }
+    func currentActivity() -> Activity? { control().map(snapshot) }
     func diagnostics() -> [String: Any] {
         guard let control = control() else { return ["available": false, "reason": "No writable volume control on the current output"] }
         return ["available": true, "device": control.device, "volume": control.volume,

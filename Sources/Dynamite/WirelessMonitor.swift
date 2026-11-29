@@ -73,6 +73,7 @@ final class WirelessMonitor: NSObject, ObservableObject {
         var isActive: Bool { lock.lock(); defer { lock.unlock() }; return active }
     }
     @Published private(set) var status = "Off"
+    private(set) var currentConnection: WirelessConnection?
     var onConnect: ((Activity) -> Void)?
     private let queue = DispatchQueue(label: "com.dan.dynomite.hotspot", qos: .utility)
     // One read-only client for this monitor's lifetime. Never subscribe to its
@@ -118,6 +119,7 @@ final class WirelessMonitor: NSObject, ObservableObject {
         }
     }
     func stop() {
+        currentConnection = nil
         guard running else { return }
         running = false
         activation?.cancel(); activation = nil
@@ -154,6 +156,7 @@ final class WirelessMonitor: NSObject, ObservableObject {
                 self.reading = false
                 if self.running, self.generation == token {
                     let value = connected == .hotspot ? "Personal Hotspot connected" : connected == .wifi ? "Wi-Fi connected" : connected == .offline ? "Not connected" : "Unavailable on this macOS version"
+                    self.currentConnection = connected
                     self.status = self.eventsAvailable ? value : value + " · monitoring unavailable"
                     if let activity = self.transitions.consume(connection: connected) { self.onConnect?(activity) }
                 }

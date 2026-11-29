@@ -27,12 +27,13 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Page: String, CaseIterable, Identifiable {
-        case activities, general, integrations, about
+        case activities, shortcuts, general, integrations, about
         var id: Self { self }
         var title: String { rawValue.capitalized }
         var symbol: String {
             switch self {
             case .activities: return "waveform.path"
+            case .shortcuts: return "command"
             case .general: return "gearshape"
             case .integrations: return "square.stack.3d.up"
             case .about: return "info.circle"
@@ -46,7 +47,7 @@ struct SettingsView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             VStack(spacing: 0) {
                 List(selection: $page) {
-                    ForEach([Page.activities, .general, .integrations]) { item in
+                    ForEach([Page.activities, .shortcuts, .general, .integrations]) { item in
                         Label(item.title, systemImage: item.symbol).tag(item)
                     }
                 }.listStyle(.sidebar).scrollContentBackground(.hidden)
@@ -60,6 +61,7 @@ struct SettingsView: View {
             Group {
                 switch page {
                 case .activities: activities
+                case .shortcuts: ShortcutsSettingsView(settings: settings, hotKeys: model.hotKeys, availableFeatures: availableFeatures)
                 case .general: general
                 case .integrations: integrations
                 case .about: AboutView(updater: model.updater, diagnostic: model.diagnostic)
@@ -203,6 +205,23 @@ struct SettingsView: View {
                     }
                     if feature == .airPods {
                         Toggle("Show case battery", isOn: $settings.preferences.showAirPodsCaseBattery)
+                    }
+                    if feature == .dateTime {
+                        HStack(spacing: 8) {
+                            Picker("Show automatically", selection: $settings.preferences.dateTimeSchedule) {
+                                ForEach(DateTimeSchedule.allCases) { Text($0.title).tag($0) }
+                            }.fixedSize()
+                            if settings.preferences.dateTimeSchedule == .interval {
+                                TextField("Minutes", value: Binding(get: { settings.preferences.dateTimeIntervalMinutes }, set: {
+                                    settings.preferences.dateTimeIntervalMinutes = min(1440, max(1, $0))
+                                }), format: .number)
+                                .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 55)
+                                .accessibilityLabel("Minutes between alerts")
+                                Text("min").foregroundStyle(.secondary)
+                                Stepper("Minutes between alerts", value: $settings.preferences.dateTimeIntervalMinutes, in: 1...1440)
+                                    .labelsHidden()
+                            }
+                        }.disabled(!settings.preferences.preference(for: .dateTime).enabled)
                     }
                     if feature == .internetOffline {
                         Toggle("Keep visible while offline", isOn: $settings.preferences.keepOfflineVisible)

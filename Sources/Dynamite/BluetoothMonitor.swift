@@ -4,7 +4,7 @@ import IOBluetooth
 import CoreAudio
 import IslandCore
 
-/// Observes paired connections and reads AirPods battery only on connection. Never scans or pairs.
+/// Observes paired connections and reads AirPods battery on connection or on demand. Never scans or pairs.
 final class BluetoothMonitor: NSObject, ObservableObject {
     @Published private(set) var status = "Off"
     struct ConnectedDevice: Identifiable {
@@ -20,16 +20,29 @@ final class BluetoothMonitor: NSObject, ObservableObject {
     var onUpdate: ((Activity) -> Void)?
     var onAirPodsReady: (() -> Void)?
     var airPodsEnabled = false
+    var showAirPodsCaseBattery = false
     private var notification: IOBluetoothUserNotification?
     private var disconnects: [String: IOBluetoothUserNotification] = [:]
     private var outputReadPending = false // Main thread.
     private var outputGeneration: UUID? // reads queue.
     private var lastOutputDevice: AudioDeviceID? // reads queue.
     private var outputListener: AudioObjectPropertyListenerBlock?
-    private var lastAnnouncement: (String, TimeInterval)?
+    private struct Announcement {
+        let identifier: String
+        let time: TimeInterval
+        var caseLevel: Int?
+        var triedCaseReport = false
+    }
+    private var lastAnnouncement: Announcement?
+    private struct CaseReportRequest {
+        let id = UUID()
+        var callbacks: [(Int?) -> Void]
+    }
+    private var pendingCaseReports: [String: CaseReportRequest] = [:]
     private var running = false
     private var generation = UUID()
     private let reads = DispatchQueue(label: "com.dan.dynomite.bluetooth", qos: .utility)
+    private let caseReports = DispatchQueue(label: "com.dan.dynomite.bluetooth.case-report", qos: .utility)
 
     func start() {
         guard !running else { return }
@@ -67,6 +80,7 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         outputReadPending = false
         reads.async { [weak self] in self?.outputGeneration = nil; self?.lastOutputDevice = nil }
         lastAnnouncement = nil
+        pendingCaseReports.removeAll()
         generation = UUID()
         notification?.unregister()
         notification = nil
@@ -85,14 +99,7 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         refreshingDevices = true
         let token = generation
         reads.async { [weak self] in
-            let devices = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
-                .filter { $0.isConnected() }.compactMap { device -> ConnectedDevice? in
-                    guard let id = device.addressString else { return nil }
-                    let battery = AirPodsBattery.read(device)
-                    let name = (device.name ?? "Bluetooth device").split(whereSeparator: { $0.isNewline }).joined(separator: " ")
-                    let symbol = battery?.symbol ?? (device.deviceClassMajor == 4 ? "headphones" : device.deviceClassMajor == 5 ? "keyboard" : Feature.bluetooth.symbol)
-                    return ConnectedDevice(id: id, name: name, symbol: symbol, battery: battery)
-                }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            let devices = Self.connectedDevices()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == token else { return }
                 self.refreshingDevices = false
@@ -102,6 +109,35 @@ final class BluetoothMonitor: NSObject, ObservableObject {
                     self.devicesRefreshPending = false
                     self.refreshDevices()
                 }
+            }
+        }
+    }
+    private static func connectedDevices() -> [ConnectedDevice] {
+        (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
+            .filter { $0.isConnected() }.compactMap { device -> ConnectedDevice? in
+                guard let id = device.addressString else { return nil }
+                let battery = AirPodsBattery.read(device)
+                let name = (device.name ?? "Bluetooth device").split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+                let symbol = battery?.symbol ?? (device.deviceClassMajor == 4 ? "headphones" : device.deviceClassMajor == 5 ? "keyboard" : Feature.bluetooth.symbol)
+                return ConnectedDevice(id: id, name: name, symbol: symbol, battery: battery)
+            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    func readAirPodsActivity(_ completion: @escaping (Activity) -> Void) {
+        guard running, airPodsEnabled else { return }
+        let token = generation
+        let observers = disconnects
+        reads.async { [weak self] in
+            guard let device = Self.connectedDevices().first(where: { observers[$0.id] != nil && $0.battery != nil }),
+                  let reading = device.battery, let observer = observers[device.id] else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.running, self.airPodsEnabled, self.generation == token,
+                      self.disconnects[device.id] === observer else { return }
+                if self.showAirPodsCaseBattery && reading.needsCaseReport {
+                    self.readCaseReport(for: device.id) { [weak self] level in
+                        guard let self, self.airPodsEnabled, self.disconnects[device.id] === observer else { return }
+                        completion(reading.fillingMissingCase(with: level).activity)
+                    }
+                } else { completion(reading.activity) }
             }
         }
     }
@@ -221,30 +257,70 @@ final class BluetoothMonitor: NSObject, ObservableObject {
                 token: token, attempt: 0, deviceName: name, verifiedSymbol: airPodsSymbol)
         }
     }
-    private func announceAirPods(identifier: String, name: String, reading: AirPodsBattery.Reading, percent: Int?) {
+    private func updateDevice(identifier: String, name: String, reading: AirPodsBattery.Reading) {
+        let device = ConnectedDevice(id: identifier, name: name, symbol: reading.symbol, battery: reading)
         if let index = devices.firstIndex(where: { $0.id == identifier }) {
-            devices[index] = ConnectedDevice(id: identifier, name: name, symbol: reading.symbol, battery: reading)
-        } else {
-            devices.append(ConnectedDevice(id: identifier, name: name, symbol: reading.symbol, battery: reading))
-        }
+            devices[index] = device
+        } else { devices.append(device) }
+    }
+    private func announceAirPods(identifier: String, name: String, reading: AirPodsBattery.Reading, percent: Int?) {
         let now = ProcessInfo.processInfo.systemUptime
+        let duplicate = lastAnnouncement.map { $0.identifier == identifier && now - $0.time < 4 } ?? false
+        if !duplicate {
+            lastAnnouncement = Announcement(identifier: identifier, time: now, caseLevel: nil)
+        }
+        let reading = reading.fillingMissingCase(with: lastAnnouncement?.caseLevel)
+        lastAnnouncement?.caseLevel = reading.caseLevel
+        updateDevice(identifier: identifier, name: name, reading: reading)
         let activity = BluetoothConnectionActivity.make(isAirPods: true, airPodsEnabled: true,
             label: "AirPods", symbol: reading.symbol, batteryPercentage: percent, caseBatteryPercentage: reading.caseLevel)
-        if let previous = lastAnnouncement, previous.0 == identifier, now - previous.1 < 4 {
-            onUpdate?(activity)
+        if duplicate { onUpdate?(activity) }
+        else {
+            status = "AirPods connected" + (percent.map { " · \($0)%" } ?? "")
+            onConnect?(activity)
+            onAirPodsReady?()
+        }
+        if reading.needsCaseReport { requestCaseReport() }
+    }
+    private func requestCaseReport() {
+        guard showAirPodsCaseBattery, let announcement = lastAnnouncement, !announcement.triedCaseReport else { return }
+        lastAnnouncement?.triedCaseReport = true
+        let identifier = announcement.identifier
+        readCaseReport(for: identifier) { [weak self] level in
+            guard let self, let level, self.airPodsEnabled, self.showAirPodsCaseBattery,
+                  let current = self.lastAnnouncement, current.identifier == identifier,
+                  current.time == announcement.time, current.caseLevel == nil,
+                  let device = self.devices.first(where: { $0.id == identifier }), let battery = device.battery else { return }
+            self.lastAnnouncement?.caseLevel = level
+            let reading = battery.fillingMissingCase(with: level)
+            self.updateDevice(identifier: identifier, name: device.name, reading: reading)
+            self.onUpdate?(reading.activity)
+        }
+    }
+    private func readCaseReport(for identifier: String, completion: @escaping (Int?) -> Void) {
+        if pendingCaseReports[identifier] != nil {
+            pendingCaseReports[identifier]?.callbacks.append(completion)
             return
         }
-        lastAnnouncement = (identifier, now)
-        status = "AirPods connected" + (percent.map { " · \($0)%" } ?? "")
-        onConnect?(activity)
-        onAirPodsReady?()
+        let request = CaseReportRequest(callbacks: [completion])
+        pendingCaseReports[identifier] = request
+        let token = generation
+        caseReports.async { [weak self, requestID = request.id] in
+            let level = AirPodsBattery.readReportedCase(for: identifier)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.running, self.generation == token,
+                      self.pendingCaseReports[identifier]?.id == requestID else { return }
+                self.pendingCaseReports.removeValue(forKey: identifier)?.callbacks.forEach { $0(level) }
+            }
+        }
     }
     @objc private func disconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         DispatchQueue.main.async { [weak self] in
             guard let identifier = device.addressString, self?.disconnects[identifier] === notification else { return }
             self?.disconnects.removeValue(forKey: identifier)?.unregister()
             self?.devices.removeAll { $0.id == identifier }
-            if self?.lastAnnouncement?.0 == identifier { self?.lastAnnouncement = nil }
+            self?.pendingCaseReports.removeValue(forKey: identifier)
+            if self?.lastAnnouncement?.identifier == identifier { self?.lastAnnouncement = nil }
         }
     }
 }

@@ -64,6 +64,11 @@ final class KeyboardBacklightController {
         access.stopObserving()
         keyboard = nil; lastLevel = nil; queue = nil
     }
+    func currentActivity() -> Activity? {
+        if let raycast { return raycast.currentLevel.map { Activity(keyboardBrightness: $0) } }
+        guard let id = keyboard ?? access.keyboards().first, let value = Self.valid(access.brightness(id)) else { return nil }
+        return Activity(keyboardBrightness: Double(value))
+    }
     func adjust(_ key: MediaKey, fine: Bool) -> Bool {
         guard raycast == nil, key.feature == .keyboardBrightness,
               let id = keyboard ?? access.keyboards().first,

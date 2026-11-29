@@ -7,6 +7,7 @@ public struct ActivitySchedule {
         public var activity: Activity
         public var duration: TimeInterval
         public var expiresAt: TimeInterval
+        public var usesDefaultDuration: Bool
     }
     public private(set) var persistents: [Activity] = []
     public private(set) var temporaries: [Temporary] = []
@@ -20,8 +21,9 @@ public struct ActivitySchedule {
         var seen = Set<Feature>()
         persistents = activities.filter { seen.insert($0.feature).inserted }
     }
-    public mutating func present(_ activity: Activity, duration: TimeInterval, now: TimeInterval) {
-        let entry = Temporary(activity: activity, duration: duration, expiresAt: now + max(0, duration))
+    public mutating func present(_ activity: Activity, duration: TimeInterval, now: TimeInterval, usesDefaultDuration: Bool = true) {
+        let entry = Temporary(activity: activity, duration: duration, expiresAt: now + max(0, duration),
+                              usesDefaultDuration: usesDefaultDuration)
         temporaries = [entry]
     }
     public mutating func update(_ activity: Activity) {

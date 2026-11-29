@@ -18,6 +18,7 @@ final class RaycastKeyboardBrightness {
     private var needsRead = false
     private var generation = UUID()
     private var previous: Double?
+    var currentLevel: Double? { previous } // Hardware queue.
 
     private struct Marker: Equatable {
         let inode: UInt64

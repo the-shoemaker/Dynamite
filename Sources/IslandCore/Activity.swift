@@ -1,7 +1,7 @@
 import Foundation
 
 public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
-    case volume, microphoneMute, brightness, keyboardBrightness, charging, powerDisconnected, chargeTarget, lowBattery, lowPowerMode, capsLock, hotspot, wifi, internetOffline, internetOnline, bluetooth, airPods, focus, clockTimer, airDrop
+    case volume, microphoneMute, brightness, keyboardBrightness, battery, charging, powerDisconnected, chargeTarget, lowBattery, lowPowerMode, capsLock, hotspot, wifi, internetOffline, internetOnline, bluetooth, airPods, focus, clockTimer, dateTime, airDrop
     public var id: String { rawValue }
     public var defaultDuration: Double { self == .lowBattery ? 5 : 2 }
     public var title: String {
@@ -10,6 +10,7 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         case .microphoneMute: return "Microphone mute"
         case .brightness: return "Brightness"
         case .keyboardBrightness: return "Keyboard brightness"
+        case .battery: return "Battery"
         case .charging: return "Charging"
         case .powerDisconnected: return "Power disconnected"
         case .chargeTarget: return "Charge target"
@@ -24,6 +25,7 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         case .airPods: return "AirPods battery"
         case .focus: return "Focus"
         case .clockTimer: return "Clock timers"
+        case .dateTime: return "Date & time"
         case .airDrop: return "AirDrop"
         }
     }
@@ -33,6 +35,7 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         case .microphoneMute: return "mic.slash.fill"
         case .brightness: return "sun.max.fill"
         case .keyboardBrightness: return "light.max"
+        case .battery: return "battery.75percent"
         case .charging: return "battery.100percent.bolt"
         case .powerDisconnected: return "battery.75percent"
         case .chargeTarget: return "battery.100percent"
@@ -47,11 +50,12 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         case .airPods: return "airpodspro"
         case .focus: return "moon.fill"
         case .clockTimer: return "timer"
+        case .dateTime: return "calendar"
         case .airDrop: return "airdrop"
         }
     }
     public var supportsProgressBar: Bool {
-        [.volume, .brightness, .keyboardBrightness, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode, .clockTimer].contains(self)
+        [.volume, .brightness, .keyboardBrightness, .battery, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode, .clockTimer].contains(self)
     }
     public var defaultShowsProgressBar: Bool { supportsProgressBar && self != .clockTimer }
 }
@@ -91,9 +95,13 @@ public struct Preferences: Codable, Equatable {
     public var keepOfflineVisible = false
     public var internetProbeAddress = InternetProbeSettings.defaultAddress
     public var showAirPodsCaseBattery = false
+    public var activityShortcuts: [String: ActivityShortcut] = [:]
+    public var dateTimeSchedule = DateTimeSchedule.off
+    public var dateTimeIntervalMinutes = 15
     public init() {}
     private enum CodingKeys: String, CodingKey {
         case features, chargeTarget, lowThreshold, placement, paused, showMenuBarIcon, keepSettingsOnTop, vividCompatibility, smoothBrightness, keepOfflineVisible, internetProbeAddress, showAirPodsCaseBattery
+        case activityShortcuts, dateTimeSchedule, dateTimeIntervalMinutes
     }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -114,6 +122,9 @@ public struct Preferences: Codable, Equatable {
         keepOfflineVisible = try values.decodeIfPresent(Bool.self, forKey: .keepOfflineVisible) ?? false
         internetProbeAddress = try values.decodeIfPresent(String.self, forKey: .internetProbeAddress) ?? InternetProbeSettings.defaultAddress
         showAirPodsCaseBattery = try values.decodeIfPresent(Bool.self, forKey: .showAirPodsCaseBattery) ?? false
+        activityShortcuts = (try? values.decode([String: ActivityShortcut].self, forKey: .activityShortcuts)) ?? [:]
+        dateTimeSchedule = (try? values.decode(DateTimeSchedule.self, forKey: .dateTimeSchedule)) ?? .off
+        dateTimeIntervalMinutes = (try? values.decode(Int.self, forKey: .dateTimeIntervalMinutes)) ?? 15
     }
     public func preference(for feature: Feature) -> FeaturePreference {
         var value = features[feature] ?? FeaturePreference(enabled: ![.lowBattery, .focus, .internetOffline, .internetOnline].contains(feature), duration: feature.defaultDuration)
@@ -124,10 +135,19 @@ public struct Preferences: Codable, Equatable {
         chargeTarget = min(100, max(50, chargeTarget))
         lowThreshold = min(40, max(5, lowThreshold))
         internetProbeAddress = InternetProbeSettings.normalizedAddress(internetProbeAddress) ?? InternetProbeSettings.defaultAddress
+        dateTimeIntervalMinutes = min(1440, max(1, dateTimeIntervalMinutes))
+        var acceptedShortcuts: [ActivityShortcut] = []
         for feature in Feature.allCases {
             var pref = preference(for: feature)
             pref.duration = ActivityDuration.validated(pref.duration)
             features[feature] = pref
+            if var shortcut = activityShortcuts[feature.rawValue] {
+                if shortcut.isValid && !acceptedShortcuts.contains(where: { $0.conflicts(with: shortcut) }) {
+                    shortcut.durationOverride = shortcut.durationOverride.map(ActivityDuration.validated)
+                    activityShortcuts[feature.rawValue] = shortcut
+                    acceptedShortcuts.append(shortcut)
+                } else { activityShortcuts.removeValue(forKey: feature.rawValue) }
+            }
         }
     }
     public static func mergingChanges(from baseline: Self, current: Self, saved: Self) -> Self {
@@ -140,6 +160,9 @@ public struct Preferences: Codable, Equatable {
             if old.duration != new.duration { stored.duration = new.duration }
             if old.showProgressBar != new.showProgressBar { stored.showProgressBar = new.showProgressBar }
             result.features[feature] = stored
+            if baseline.activityShortcuts[feature.rawValue] != current.activityShortcuts[feature.rawValue] {
+                result.activityShortcuts[feature.rawValue] = current.activityShortcuts[feature.rawValue]
+            }
         }
         func merge<T: Equatable>(_ key: WritableKeyPath<Self, T>) {
             if current[keyPath: key] != baseline[keyPath: key] { result[keyPath: key] = current[keyPath: key] }
@@ -148,6 +171,7 @@ public struct Preferences: Codable, Equatable {
         merge(\.showMenuBarIcon); merge(\.keepSettingsOnTop); merge(\.vividCompatibility)
         merge(\.smoothBrightness); merge(\.keepOfflineVisible); merge(\.internetProbeAddress)
         merge(\.showAirPodsCaseBattery)
+        merge(\.dateTimeSchedule); merge(\.dateTimeIntervalMinutes)
         result.normalize()
         return result
     }
@@ -182,13 +206,14 @@ public struct Activity: Equatable {
     public let showsPercentage: Bool
     public let totalDurationSeconds: Int?
     public let caseBatteryPercentage: Int?
+    public private(set) var dateTime: Date?
     public var showsProgressBar: Bool
     public var showsAirPodsCaseBattery: Bool
     public init(_ feature: Feature, value: Int, label: String? = nil, symbol: String? = nil, isBoosted: Bool = false, isActive: Bool = true, sourceDisplayID: UInt32? = nil, remainingSeconds: Int? = nil, isPersistentIndicator: Bool = false, showsPercentage: Bool = true, totalDurationSeconds: Int? = nil, caseBatteryPercentage: Int? = nil, showsProgressBar: Bool? = nil, showsAirPodsCaseBattery: Bool = false) {
         self.feature = feature
         self.originalValue = max(0, min(100, value))
         self.label = label ?? feature.title
-        self.symbol = symbol ?? ([.powerDisconnected, .lowPowerMode].contains(feature) ? "battery.\(min(100, max(0, ((value + 12) / 25) * 25)))percent" : feature.symbol)
+        self.symbol = symbol ?? ([.battery, .powerDisconnected, .lowPowerMode].contains(feature) ? "battery.\(min(100, max(0, ((value + 12) / 25) * 25)))percent" : feature.symbol)
         self.isBoosted = feature == .brightness && isBoosted
         self.isActive = isActive
         self.sourceDisplayID = sourceDisplayID
@@ -203,6 +228,10 @@ public struct Activity: Equatable {
     public init(keyboardBrightness level: Double) {
         self.init(.keyboardBrightness, value: 0)
         keyboardBrightnessLevel = level.isFinite ? min(1, max(0, level)) : 0
+    }
+    public init(dateTime: Date) {
+        self.init(.dateTime, value: 0, showsPercentage: false)
+        self.dateTime = dateTime
     }
     public var progressFraction: Double? {
         guard feature.supportsProgressBar else { return nil }
@@ -229,6 +258,7 @@ public struct Activity: Equatable {
         case .microphoneMute: return Activity(feature, value: 0, label: "Microphone", isActive: false)
         case .brightness: return Activity(feature, value: 72)
         case .keyboardBrightness: return Activity(keyboardBrightness: 0.025)
+        case .battery: return Activity(feature, value: 68)
         case .charging: return Activity(feature, value: 68)
         case .powerDisconnected: return Activity(feature, value: 68, label: "On battery")
         case .chargeTarget:
@@ -245,6 +275,7 @@ public struct Activity: Equatable {
         case .airPods: return Activity(feature, value: 75, label: "AirPods", caseBatteryPercentage: 82)
         case .focus: return Activity(feature, value: 0, label: "Focus")
         case .clockTimer: return Activity(feature, value: 0, label: "Timer", remainingSeconds: 119, totalDurationSeconds: 180)
+        case .dateTime: return Activity(dateTime: Date())
         case .airDrop: return Activity(feature, value: 100, label: "Received")
         }
     }

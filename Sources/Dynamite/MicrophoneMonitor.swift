@@ -6,6 +6,7 @@ import IslandCore
 /// Observes device controls only. Never starts an audio stream or records sound.
 final class MicrophoneMonitor: ObservableObject {
     @Published private(set) var status = "Off"
+    private(set) var isMuted: Bool?
     var onChange: ((Activity) -> Void)?
     private let queue = DispatchQueue(label: "com.dan.dynomite.microphone", qos: .utility)
     private var enabled = false // Main-thread lifecycle.
@@ -40,7 +41,7 @@ final class MicrophoneMonitor: ObservableObject {
         }
     }
     func stop() {
-        enabled = false; activation = UUID(); status = "Off"
+        enabled = false; activation = UUID(); status = "Off"; isMuted = nil
         queue.async { [weak self] in
             guard let self else { return }
             self.queueToken = nil
@@ -125,6 +126,7 @@ final class MicrophoneMonitor: ObservableObject {
         let description = muted.map { $0 ? "Default input muted" : "Default input unmuted" } ?? "Default input has no readable mute or level control"
         DispatchQueue.main.async { [weak self] in
             guard let self, self.enabled, self.activation == token else { return }
+            self.isMuted = muted
             if self.status != description { self.status = description }
             if let activity { self.onChange?(activity) }
         }

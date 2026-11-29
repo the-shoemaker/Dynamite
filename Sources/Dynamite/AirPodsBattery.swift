@@ -1,5 +1,6 @@
 import Foundation
 import IOBluetooth
+import IslandCore
 import ObjectiveC
 
 /// Read only the connected device's own battery fields. No scans, cached defaults,
@@ -11,6 +12,34 @@ enum AirPodsBattery {
         let left: Int?
         let right: Int?
         let caseLevel: Int?
+
+        var needsCaseReport: Bool { symbol != "airpodsmax" && caseLevel == nil }
+        var activity: Activity {
+            BluetoothConnectionActivity.make(isAirPods: true, airPodsEnabled: true, label: "AirPods",
+                symbol: symbol, batteryPercentage: percentage, caseBatteryPercentage: caseLevel)
+        }
+        func fillingMissingCase(with level: Int?) -> Self {
+            Self(symbol: symbol, percentage: percentage, left: left, right: right, caseLevel: caseLevel ?? level)
+        }
+    }
+    /// Some macOS versions show the case in System Information before (or
+    /// instead of) exposing it on the connected IOBluetoothDevice.
+    static func readReportedCase(for address: String) -> Int? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        // The default detail level includes device addresses for exact matching.
+        process.arguments = ["-timeout", "2", "-json", "SPBluetoothDataType"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = try output.fileHandleForReading.readToEnd() ?? Data()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            return BluetoothCaseReport.caseLevel(in: data, for: address)
+        } catch { return nil }
     }
     static func read(_ device: IOBluetoothDevice) -> Reading? {
         guard let symbol = symbol(for: device) else { return nil }

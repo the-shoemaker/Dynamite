@@ -4,7 +4,7 @@ import IslandCore
 extension Feature {
     var tint: Color {
         switch self {
-        case .volume, .brightness, .keyboardBrightness, .powerDisconnected: return .white
+        case .volume, .brightness, .keyboardBrightness, .powerDisconnected, .battery, .dateTime: return .white
         case .microphoneMute: return Color(red: 1, green: 0.34, blue: 0.35)
         case .internetOffline: return Color(red: 1, green: 0.28, blue: 0.29)
         case .internetOnline: return Color(red: 0.29, green: 0.91, blue: 0.48)
@@ -118,7 +118,9 @@ struct IslandSurface: View {
                         } else { activityIcon }
                     }
 
-                    if activity.displaysProgressBar || activity.displaysAirPodsCase {
+                    if let date = activity.dateTime {
+                        timePart(ActivityDateTime(date).date)
+                    } else if activity.displaysProgressBar || activity.displaysAirPodsCase {
                         if let seconds = activity.remainingSeconds {
                             timerText(seconds)
                                 .onTapGesture { onClockOpen?() }
@@ -152,7 +154,15 @@ struct IslandSurface: View {
                         .onTapGesture { if activity.feature == .clockTimer { onClockOpen?() } }
                 }
                 ZStack(alignment: .trailing) {
-                if activity.displaysProgressBar, let progress = activity.progressFraction {
+                if let date = activity.dateTime {
+                    HStack(spacing: 6) {
+                        timePart(ActivityDateTime(date).time)
+                        Image(systemName: "clock")
+                            .font(.system(size: 14, weight: .semibold)).frame(width: 22)
+                    }
+                    .id(contentKey)
+                    .transition(replacement(from: 6))
+                } else if activity.displaysProgressBar, let progress = activity.progressFraction {
                     ActivityProgressBar(fraction: progress, tint: activity.tint, countdown: activity.feature == .clockTimer && activity.isActive)
                 } else if activity.displaysAirPodsCase, let level = activity.caseBatteryPercentage {
                     HStack(spacing: 6) {
@@ -171,7 +181,7 @@ struct IslandSurface: View {
                     } else if activity.feature == .focus {
                         Text(activity.isActive ? "On" : "Off").font(.system(size: 12, weight: .semibold)).contentTransition(.opacity)
                     } else if activity.feature == .capsLock {
-                        Text("Active").font(.system(size: 12, weight: .semibold)).fixedSize()
+                        Text(activity.isActive ? "Active" : "Off").font(.system(size: 12, weight: .semibold)).fixedSize()
                     } else if activity.feature == .microphoneMute {
                         Text(activity.isActive ? "Unmuted" : "Muted").font(.system(size: 11, weight: .semibold)).fixedSize()
                     } else if [.internetOffline, .internetOnline].contains(activity.feature) {
@@ -232,17 +242,24 @@ struct IslandSurface: View {
         .accessibilityLabel(accessibilitySummary)
     }
     private var accessibilitySummary: String {
+        if let date = activity.dateTime {
+            return date.formatted(date: .complete, time: .shortened)
+        }
         if activity.feature == .keyboardBrightness { return "\(activity.label), \(activity.percentageLabel) percent" }
         if activity.displaysAirPodsCase, let level = activity.caseBatteryPercentage {
             let earbuds = activity.showsPercentage ? "\(activity.value) percent" : "battery unavailable"
             return "AirPods, \(earbuds), case \(level) percent"
         }
-        return activity.remainingSeconds.map { "Timer, \(ClockReading.formatted($0)), \(activity.isActive ? "running" : "paused")" } ?? (activity.feature == .microphoneMute ? "Microphone \(activity.isActive ? "unmuted" : "muted")" : [.internetOffline, .internetOnline].contains(activity.feature) ? activity.feature.title : activity.feature == .focus ? "\(activity.label) \(activity.isActive ? "on" : "off")" : activity.feature == .capsLock ? "Caps Lock active" : activity.feature == .airDrop ? "AirDrop received" : ([.hotspot, .wifi, .bluetooth].contains(activity.feature) || !activity.showsPercentage) ? "\(activity.label) connected" : "\(activity.label), \(activity.value) percent\(activity.isBoosted ? ", Vivid extra brightness" : "")")
+        if activity.feature == .capsLock { return activity.isActive ? "Caps Lock active" : "Caps Lock off" }
+        return activity.remainingSeconds.map { "Timer, \(ClockReading.formatted($0)), \(activity.isActive ? "running" : "paused")" } ?? (activity.feature == .microphoneMute ? "Microphone \(activity.isActive ? "unmuted" : "muted")" : [.internetOffline, .internetOnline].contains(activity.feature) ? activity.feature.title : activity.feature == .focus ? "\(activity.label) \(activity.isActive ? "on" : "off")" : activity.feature == .airDrop ? "AirDrop received" : ([.hotspot, .wifi, .bluetooth].contains(activity.feature) || !activity.showsPercentage) ? "\(activity.label) connected" : "\(activity.label), \(activity.value) percent\(activity.isBoosted ? ", Vivid extra brightness" : "")")
     }
     private func timerText(_ seconds: Int) -> some View {
         Text(ClockReading.formatted(seconds))
             .font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().fixedSize()
             .contentTransition(.numericText())
+    }
+    private func timePart(_ text: String) -> some View {
+        Text(text).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().fixedSize()
     }
     private func percentage(_ value: Int, reserveWidth: Bool = true) -> some View {
         percentage(String(value), value: Double(value), reserveWidth: reserveWidth)
@@ -301,9 +318,10 @@ struct NotchOutlineMask: ViewModifier {
 
 enum IslandLayout {
     static func showsLabel(_ activity: Activity, geometry: IslandGeometry) -> Bool {
-        !geometry.isNotched && !activity.displaysProgressBar && !activity.displaysAirPodsCase && activity.feature != .volume && activity.feature != .brightness && activity.feature != .keyboardBrightness && activity.feature != .capsLock && activity.feature != .clockTimer && activity.feature != .microphoneMute && activity.feature != .airDrop
+        !geometry.isNotched && !activity.displaysProgressBar && !activity.displaysAirPodsCase && activity.feature != .volume && activity.feature != .brightness && activity.feature != .keyboardBrightness && activity.feature != .capsLock && activity.feature != .clockTimer && activity.feature != .microphoneMute && activity.feature != .airDrop && activity.feature != .dateTime
     }
     static func widths(_ activity: Activity, geometry: IslandGeometry) -> (left: Double, right: Double) {
+        if activity.feature == .dateTime { return geometry.isNotched ? (116, 116) : (91, 91) }
         if activity.displaysProgressBar {
             let timeWidth = activity.remainingSeconds.map {
                 ceil((ClockReading.formatted($0) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width)

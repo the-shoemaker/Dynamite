@@ -2,11 +2,11 @@
 
 ![Dynamite: compact volume feedback in the MacBook notch](docs/images/showcase-hero.png)
 
-Dynamite turns volume, brightness, Focus changes and other everyday status updates into compact, animated feedback. It stays focused on that job. No calendar dashboard, widgets or extra workspace to manage.
+Dynamite turns volume, brightness, Focus changes and other everyday status updates into compact, animated feedback.
 
 Built with SwiftUI and AppKit, with a floating pill for displays without a notch.
 
-**1.0.6 · Apple Silicon · Locally signed, not notarized**
+**1.0.8 · Apple Silicon · Locally signed, not notarized**
 
 [Download Dynamite](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
@@ -17,6 +17,8 @@ Built with SwiftUI and AppKit, with a floating pill for displays without a notch
 - Optional progress bars for volume, display and keyboard brightness, battery alerts and Clock timers.
 - Microphone mute and unmute feedback for the default Mac input, including input volume set to zero.
 - Caps Lock, charging, battery and Low Power Mode status.
+- Global shortcuts for activities such as Battery, with a duration override for each shortcut.
+- A compact date and time display on demand, hourly or at a custom interval.
 - Focus changes, Bluetooth connections and real AirPods battery readings when available.
 - Clock countdowns with pause/resume and expanded Repeat/Stop controls when a timer finishes.
 - Completed AirDrop receipts with Open and Show in Finder.

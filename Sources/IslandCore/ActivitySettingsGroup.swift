@@ -11,9 +11,9 @@ public struct ActivitySettingsGroup: Identifiable {
             Self(id: "display", title: "Display & keyboard", features: [.brightness, .keyboardBrightness, .capsLock])
         ]
         if hasInternalBattery {
-            groups.append(Self(id: "battery", title: "Battery", features: [.charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode]))
+            groups.append(Self(id: "battery", title: "Battery", features: [.battery, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode]))
         }
-        groups.append(Self(id: "activities", title: "Focus & timers", features: [.focus, .clockTimer]))
+        groups.append(Self(id: "activities", title: "Focus & time", features: [.focus, .clockTimer, .dateTime]))
         groups.append(Self(id: "connections", title: "Connections", features: [.internetOffline, .internetOnline, .wifi, .hotspot, .bluetooth, .airPods, .airDrop]))
         return groups
     }

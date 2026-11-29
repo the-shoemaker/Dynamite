@@ -11,7 +11,7 @@ struct ActivitySettingsGroupTests {
         let groups = ActivitySettingsGroup.available(hasInternalBattery: false)
         let features = Set(groups.flatMap(\.features))
         #expect(!groups.contains { $0.id == "battery" })
-        #expect(features == Set(Feature.allCases).subtracting([.charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode]))
+        #expect(features == Set(Feature.allCases).subtracting([.battery, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode]))
         #expect(features.contains(.airPods))
     }
 }

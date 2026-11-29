@@ -6,6 +6,7 @@ import MacAppUpdates
 final class AppModel: ObservableObject {
     let settings = SettingsStore()
     let mediaKeys = MediaKeyMonitor()
+    let hotKeys = ActivityHotKeys()
     let island = IslandCoordinator()
     let loginItem = LoginItemController()
     let updater = NativeUpdater()
@@ -35,6 +36,9 @@ final class AppModel: ObservableObject {
     private let brightness = BrightnessController()
     private let keyboardBacklight = KeyboardBacklightController()
     private let keyboardBacklightLifecycle = KeyboardBacklightLifecycle()
+    private let dateTimeAlerts = DateTimeAlerts()
+    private var dateTimeScreenAwake = true
+    private var shortcutRequest = UUID()
     private let shades = DisplayShadeController()
     private let battery = BatteryMonitor()
     private let capsLock = CapsLockMonitor()
@@ -53,6 +57,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var batteryPercent: Int?
 
     func start() {
+        hotKeys.onPress = { [weak self] in self?.revealActivity($0) }
+        dateTimeAlerts.onShow = { [weak self] in self?.show(Activity(dateTime: Date())) }
         displayIDs = NSScreen.screens.compactMap { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 }
         brightness.onSoftwareBrightness = { [weak self] id, value in
             DispatchQueue.main.async {
@@ -175,7 +181,10 @@ final class AppModel: ObservableObject {
             if let activity = activities.last { self.show(activity) }
         }
         settings.$preferences.map { ActivityAppearance($0) }.removeDuplicates()
-            .sink { [weak self] in self?.island.configureAppearance($0) }.store(in: &subscriptions)
+            .sink { [weak self] in
+                self?.bluetooth.showAirPodsCaseBattery = $0.showAirPodsCaseBattery
+                self?.island.configureAppearance($0)
+            }.store(in: &subscriptions)
         settings.$preferences.removeDuplicates(by: { old, new in
             old.paused == new.paused && old.placement == new.placement &&
             old.keepOfflineVisible == new.keepOfflineVisible && old.internetProbeAddress == new.internetProbeAddress &&
@@ -183,6 +192,12 @@ final class AppModel: ObservableObject {
         }).dropFirst().sink { [weak self] preferences in
             // @Published emits before assignment. Reconcile after the store has changed.
             DispatchQueue.main.async { self?.reconcile(preferences) }
+        }.store(in: &subscriptions)
+        settings.$preferences.removeDuplicates(by: { old, new in
+            old.activityShortcuts == new.activityShortcuts && old.dateTimeSchedule == new.dateTimeSchedule &&
+                old.dateTimeIntervalMinutes == new.dateTimeIntervalMinutes
+        }).dropFirst().sink { [weak self] preferences in
+            self?.configureActivityTriggers(preferences)
         }.store(in: &subscriptions)
         settings.$preferences.map { preferences in
             Feature.allCases.map { preferences.preference(for: $0).duration }
@@ -204,6 +219,7 @@ final class AppModel: ObservableObject {
         observations.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification,
             object: nil, queue: .main) { [weak self] _ in
                 self?.sleeping = true
+                if let self { self.configureActivityTriggers(self.settings.preferences) }
                 self?.acceptsShadeUpdates = false
                 self?.shades.clear()
                 self?.schedule.reset()
@@ -222,6 +238,18 @@ final class AppModel: ObservableObject {
                 self?.airDropActivity = nil
                 self?.hardwareQueue.async { [weak self] in self?.brightness.cancelRamps(); self?.audio.stopMonitoring() }
             })
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+            observations.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.dateTimeScreenAwake = name == NSWorkspace.screensDidWakeNotification
+                self.configureActivityTriggers(self.settings.preferences)
+            })
+        }
+        for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            observations.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.dateTimeAlerts.reschedule()
+            })
+        }
         observations.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main) { [weak self] _ in
                 self?.sleeping = false
@@ -243,6 +271,7 @@ final class AppModel: ObservableObject {
         if settings.preferences.preference(for: .focus).enabled && !settings.preferences.paused { focus.refresh() }
     }
     private func reconcile(_ preferences: Preferences) {
+        configureActivityTriggers(preferences)
         let watchInternet = !sleeping && !preferences.paused &&
             [.internetOffline, .internetOnline].contains { preferences.preference(for: $0).enabled }
         if watchInternet {
@@ -323,6 +352,95 @@ final class AppModel: ObservableObject {
         !sleeping && keyboardBacklightLifecycle.allowsMonitoring && !preferences.paused &&
             preferences.preference(for: .keyboardBrightness).enabled
     }
+    private func configureActivityTriggers(_ preferences: Preferences) {
+        let active = !sleeping && !preferences.paused
+        let features = ActivitySettingsGroup.available(hasInternalBattery: hasInternalBattery).flatMap(\.features)
+        var bindings: [Feature: ActivityShortcut] = [:]
+        if active {
+            for feature in features where preferences.preference(for: feature).enabled {
+                bindings[feature] = preferences.activityShortcuts[feature.rawValue]
+            }
+        }
+        hotKeys.configure(bindings)
+        let schedule = active && dateTimeScreenAwake && preferences.preference(for: .dateTime).enabled
+            ? preferences.dateTimeSchedule : .off
+        dateTimeAlerts.configure(schedule: schedule, minutes: preferences.dateTimeIntervalMinutes)
+    }
+
+    private func revealActivity(_ feature: Feature) {
+        let preferences = settings.preferences
+        guard !sleeping, !preferences.paused, preferences.preference(for: feature).enabled,
+              let shortcut = preferences.activityShortcuts[feature.rawValue] else { return }
+        let request = UUID()
+        shortcutRequest = request
+        if feature == .airPods {
+            bluetooth.readAirPodsActivity { [weak self] activity in
+                guard let self, self.shortcutRequest == request else { return }
+                self.show(activity, durationOverride: shortcut.durationOverride)
+            }
+        } else if [.brightness, .volume, .keyboardBrightness, .battery, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode].contains(feature) {
+            let screen = preferences.placement == .main ? NSScreen.main : IslandController.pointerScreen()
+            let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+            let vivid = preferences.vividCompatibility && screen.map(VividBridge.supports) == true
+            hardwareQueue.async { [weak self] in
+                guard let self else { return }
+                let activity: Activity?
+                switch feature {
+                case .volume: activity = self.audio.currentActivity()
+                case .brightness: activity = id.flatMap { self.brightness.snapshot(displayID: $0, vivid: vivid) }
+                case .keyboardBrightness: activity = self.keyboardBacklight.currentActivity()
+                default: activity = BatteryMonitor.snapshot().flatMap { Self.batteryShortcut(feature, snapshot: $0, preferences: preferences) }
+                }
+                if let activity {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.shortcutRequest == request else { return }
+                        self.show(activity, durationOverride: shortcut.durationOverride)
+                    }
+                }
+            }
+        } else if let activity = currentShortcutActivity(feature) {
+            show(activity, durationOverride: shortcut.durationOverride)
+        }
+    }
+
+    private static func batteryShortcut(_ feature: Feature, snapshot: BatterySnapshot, preferences: Preferences) -> Activity? {
+        let percent = snapshot.percent
+        switch feature {
+        case .battery:
+            return Activity(.battery, value: percent, symbol: snapshot.charging ? Feature.charging.symbol : nil)
+        case .charging where snapshot.pluggedIn:
+            return Activity(.charging, value: percent, label: snapshot.charging ? "Charging" : "Power connected")
+        case .powerDisconnected where !snapshot.pluggedIn:
+            return Activity(.powerDisconnected, value: percent, label: "On battery")
+        case .chargeTarget where percent >= preferences.chargeTarget:
+            return Activity(.chargeTarget, value: percent, label: percent == 100 ? "Fully charged" : "Target reached")
+        case .lowBattery where percent <= preferences.lowThreshold:
+            return Activity(.lowBattery, value: percent, label: "Battery low")
+        case .lowPowerMode:
+            return Activity(.lowPowerMode, value: percent, label: snapshot.lowPowerMode ? "Low Power Mode" : "Low Power Mode off", isActive: snapshot.lowPowerMode)
+        default: return nil
+        }
+    }
+
+    private func currentShortcutActivity(_ feature: Feature) -> Activity? {
+        switch feature {
+        case .dateTime: return Activity(dateTime: Date())
+        case .capsLock: return Activity(.capsLock, value: 0, isActive: capsLockActive)
+        case .microphoneMute:
+            return microphone.isMuted.map { Activity(.microphoneMute, value: 0, label: "Microphone",
+                symbol: $0 ? "mic.slash.fill" : "mic.fill", isActive: !$0) }
+        case .focus: return focus.currentActivity()
+        case .clockTimer: return clockActivity
+        case .airDrop: return airDropActivity
+        case .wifi where wireless.currentConnection == .wifi: return Activity(.wifi, value: 0, label: "Wi-Fi")
+        case .hotspot where wireless.currentConnection == .hotspot: return Activity(.hotspot, value: 0, label: "Hotspot")
+        case .internetOffline where internet.state == .offline: return Activity(.internetOffline, value: 0, label: "Internet")
+        case .internetOnline where internet.state == .online: return Activity(.internetOnline, value: 0, label: "Internet")
+        case .bluetooth:
+            return bluetooth.devices.first.map { Activity(.bluetooth, value: 0, label: "Bluetooth", symbol: $0.symbol, showsPercentage: false) }
+        default: return nil
+        }
+    }
     private func updateKeyboardMonitoring(_ preferences: Preferences) {
         let enabled = shouldMonitorKeyboard(preferences)
         hardwareQueue.async { [weak self] in
@@ -339,17 +457,18 @@ final class AppModel: ObservableObject {
         if volume || display || keyboard { mediaKeys.start() }
         else { mediaKeys.stop() }
     }
-    func show(_ activity: Activity) {
+    func show(_ activity: Activity, durationOverride: Double? = nil) {
         let preferences = settings.preferences
         guard !sleeping, !preferences.paused, preferences.preference(for: activity.feature).enabled else { return }
         guard !finishHandoff.isImminent(at: ProcessInfo.processInfo.systemUptime) else { return }
-        let duration = preferences.preference(for: activity.feature).duration
-        schedule.present(activity, duration: duration, now: ProcessInfo.processInfo.systemUptime)
+        let duration = durationOverride.map(ActivityDuration.validated) ?? preferences.preference(for: activity.feature).duration
+        schedule.present(activity, duration: duration, now: ProcessInfo.processInfo.systemUptime,
+                         usesDefaultDuration: durationOverride == nil)
         island.show(activity, duration: duration, placement: preferences.placement)
     }
     private func restartChangedDuration() {
         updateCapsLock()
-        for entry in schedule.temporaries {
+        for entry in schedule.temporaries where entry.usesDefaultDuration {
             let newDuration = settings.preferences.preference(for: entry.activity.feature).duration
             guard newDuration != entry.duration else { continue }
             schedule.present(entry.activity, duration: newDuration, now: ProcessInfo.processInfo.systemUptime)
@@ -464,6 +583,9 @@ final class AppModel: ObservableObject {
                     placement: settings.preferences.placement, previewNotch: notch)
     }
     func stop() {
+        shortcutRequest = UUID()
+        hotKeys.configure([:])
+        dateTimeAlerts.configure(schedule: .off, minutes: 15)
         keyboardBacklightLifecycle.stop()
         diagnostic.shutdown()
         finishHandoffWork?.cancel(); finishHandoffWork = nil

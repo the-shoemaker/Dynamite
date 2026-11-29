@@ -344,7 +344,7 @@ enum PreviewRenderer {
                 .transaction { $0.animation = nil; $0.disablesAnimations = true }
             try writePNG(content, to: destination.appendingPathComponent("appearance-\(notched ? "notch" : "pill").png"))
             let stages = VStack(spacing: 20) {
-                ForEach([Feature.keyboardBrightness, .airPods, .clockTimer], id: \.self) { feature in
+                ForEach([Feature.keyboardBrightness, .airPods, .clockTimer, .dateTime], id: \.self) { feature in
                     DisplayPreviewScene(activity: Activity.preview(feature, preferences: options), notched: notched, blackBackground: false, animate: false)
                         .frame(width: 520)
                 }
