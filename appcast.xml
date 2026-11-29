@@ -4,6 +4,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.0.8</title>
+      <pubDate>Sun, 29 Nov 2026 16:57:49 +0100</pubDate>
+      <sparkle:version>17</sparkle:version>
+      <sparkle:shortVersionString>1.0.8</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description>&lt;ul&gt;
+&lt;li&gt;Add global shortcuts for activities such as Battery, even when the menu bar icon is hidden. Each shortcut can set its own display duration.&lt;/li&gt;
+&lt;li&gt;Show the date and time by shortcut, on the hour, or at a custom interval.&lt;/li&gt;
+&lt;li&gt;Improve AirPods charging case detection on connect and when using the AirPods Battery shortcut.&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.8/Dynamite-17.zip" length="2887280" type="application/octet-stream" sparkle:edSignature="TPkke0n+MACj8cQ453xmHtAyMGKNS4mGqTRSQhAaGZIZ6q7MyJBaN7PahKhpL4i3uwn6WNeiBe5JVebvT84IBg=="></enclosure>
+    </item>
+    <item>
       <title>1.0.6</title>
       <pubDate>Sat, 28 Nov 2026 13:38:55 +0100</pubDate>
       <sparkle:version>15</sparkle:version>
@@ -60,6 +75,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: CTYcCPwd+Hvss9+U209tOfxQDM+7sdtUL+bR6lxhcGdHzqRqdqru5HXlT8fMzgI66tZKE39aQOAuVcN/Q7LlAw==
-length: 5988
+edSignature: ukAJb2zXU04yDGuD4RbDi3Oi7G99BRMFCRNSche4M+JeQtud1kG9qALwJ7+5yE355DrJFwqXukOcvKPNrrrvBQ==
+length: 7062
 -->
