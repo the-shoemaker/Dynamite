@@ -6,7 +6,7 @@ Dynamite turns volume, brightness, Focus changes and other everyday status updat
 
 Built with SwiftUI and AppKit, with a floating pill for displays without a notch.
 
-**1.0.9 · Apple Silicon · Developer ID signed and Apple-notarized**
+**1.0.10 · Apple Silicon · Developer ID signed and Apple-notarized**
 
 [Download Dynamite](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
@@ -46,7 +46,7 @@ Or install manually:
 3. Open it and confirm the normal downloaded-app prompt if macOS shows one.
 4. Follow Permission setup. Optional integrations can be enabled later from Settings → Integrations.
 
-Version 1.0.9 is signed with Developer ID Application, notarized by Apple, and includes a stapled notarization ticket. It passes Gatekeeper without an Open Anyway exception. You do not need a paid developer account to use it or grant its permissions.
+Version 1.0.10 is signed with Developer ID Application, notarized by Apple, and includes a stapled notarization ticket. It passes Gatekeeper without an Open Anyway exception. You do not need a paid developer account to use it or grant its permissions.
 
 When upgrading from 1.0.8 or an older locally signed build, macOS may ask you to grant Accessibility and other permissions again because the app's Apple signing identity changed. Your Dynamite settings are preserved. See [Permissions](#permissions) if an integration needs access again.
 
@@ -96,7 +96,7 @@ About includes an optional [12-hour performance diagnostic](docs/performance-dia
 
 Release builds use Sparkle with an HTTPS feed and Ed25519-signed update archives. Check for Updates is in About; automatic checks are optional. The public verification key is included in the app, while the signing key stays in the maintainer's Keychain. Apple code signing and Sparkle update signing are separate.
 
-The existing update feed and Sparkle verification key are preserved. Its latest release points to the Developer ID signed, notarized ZIP, so existing installations can receive 1.0.9 through Check for Updates. Homebrew installs the same notarized archive; `brew upgrade --cask the-shoemaker/tap/dynamite` also updates it.
+The existing update feed and Sparkle verification key are preserved. Its latest release points to the Developer ID signed, notarized ZIP, so existing installations can receive 1.0.10 through Check for Updates. Homebrew installs the same notarized archive; `brew upgrade --cask the-shoemaker/tap/dynamite` also updates it.
 
 Download, verification, installation, cancellation and relaunch have been tested on the development Mac with an earlier development copy upgrading to the published 0.1.4 build. A complete upgrade on a second Mac still needs testing. Manual downloads remain available in Releases.
 
