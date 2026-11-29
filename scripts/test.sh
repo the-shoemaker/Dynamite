@@ -1,7 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h:h}"
-export CLANG_MODULE_CACHE_PATH="${PWD}/.build/clang-cache"
+export PYTHONDONTWRITEBYTECODE=1
+build_cache="${DYNOMITE_BUILD_CACHE:-${PWD}/.build}"
+build_cache="${build_cache:A}"
+mkdir -p "$build_cache"
+export CLANG_MODULE_CACHE_PATH="$build_cache/clang-cache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
 # Some Command Line Tools releases omit the Testing macro search path.
 swift_compiler="$(xcrun --find swiftc)"
@@ -16,8 +20,9 @@ if [[ -d "$testing_frameworks/Testing.framework" ]]; then
     extra_flags+=(-Xswiftc -F -Xswiftc "$testing_frameworks"
         -Xlinker -rpath -Xlinker "$testing_frameworks")
 fi
-swift test --build-system native "${extra_flags[@]}" --disable-xctest --disable-sandbox \
-    --cache-path .build/package-cache --disable-dependency-cache --disable-index-store \
+swift test --build-system native "${extra_flags[@]}" --disable-xctest --disable-sandbox --scratch-path "$build_cache" \
+    --cache-path "$build_cache/package-cache" --config-path "$build_cache/package-config" \
+    --security-path "$build_cache/package-security" --disable-dependency-cache --disable-index-store \
     -Xswiftc -module-cache-path -Xswiftc "$CLANG_MODULE_CACHE_PATH"
 python3 scripts/test-update-config.py
 ./scripts/verify-icon.sh

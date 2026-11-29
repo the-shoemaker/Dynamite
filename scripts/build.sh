@@ -15,14 +15,18 @@ read -r configured_version configured_build <<<"$(
 )"
 export DYNOMITE_VERSION="${DYNOMITE_VERSION:-$configured_version}"
 export DYNOMITE_BUILD_NUMBER="${DYNOMITE_BUILD_NUMBER:-$configured_build}"
-export CLANG_MODULE_CACHE_PATH="${PWD}/.build/clang-cache"
+build_cache="${DYNOMITE_BUILD_CACHE:-${PWD}/.build}"
+build_cache="${build_cache:A}"
+mkdir -p "$build_cache"
+export CLANG_MODULE_CACHE_PATH="$build_cache/clang-cache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
 # Share SDK modules with tests and the standalone verification scripts.
-build_flags=(--build-system native -c release --disable-sandbox
-    --cache-path .build/package-cache --disable-dependency-cache --disable-index-store
+build_flags=(--build-system native -c release --disable-sandbox --scratch-path "$build_cache"
+    --cache-path "$build_cache/package-cache" --config-path "$build_cache/package-config"
+    --security-path "$build_cache/package-security" --disable-dependency-cache --disable-index-store
     -Xswiftc -module-cache-path -Xswiftc "$CLANG_MODULE_CACHE_PATH")
 swift build "${build_flags[@]}"
-app="${PWD}/build/Dynamite.app"
+app="${DYNOMITE_BUILD_OUTPUT:-${PWD}/build}/Dynamite.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 bin_dir="$(swift build "${build_flags[@]}" --show-bin-path)"
 cp "$bin_dir/Dynamite" "$app/Contents/MacOS/Dynamite.new"
@@ -35,7 +39,7 @@ cp Resources/Info.plist "$app/Contents/Info.plist"
 mkdir -p "$app/Contents/Frameworks"
 # Preserve Sparkle's framework symlinks, helpers, permissions, and vendor signatures.
 ditto "$bin_dir/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
-cp .build/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt.new"
+cp "$build_cache/checkouts/Sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt.new"
 mv -f "$app/Contents/Resources/Sparkle-LICENSE.txt.new" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 python3 scripts/configure-updates.py "$app/Contents/Info.plist"
 # Finder/launcher indexing can add these to the reused development bundle.
@@ -43,7 +47,18 @@ python3 scripts/configure-updates.py "$app/Contents/Info.plist"
 xattr -dr com.apple.FinderInfo "$app" 2>/dev/null || true
 xattr -dr com.apple.ResourceFork "$app" 2>/dev/null || true
 signing_dir="${HOME}/Library/Application Support/Dynomite/DevelopmentSigning"
-if [[ -f "$signing_dir/identity.sha1" && -f "$signing_dir/signing.keychain-db" ]]; then
+if [[ -n "${DYNOMITE_SIGN_IDENTITY:-}" ]]; then
+    # Distribution signatures must cover Sparkle's nested code inside-out.
+    sign=(codesign --force --sign "$DYNOMITE_SIGN_IDENTITY" --options runtime --timestamp)
+    sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
+    for helper in "$sparkle"/XPCServices/*.xpc(N); do
+        "${sign[@]}" --preserve-metadata=entitlements "$helper"
+    done
+    "${sign[@]}" "$sparkle/Autoupdate"
+    "${sign[@]}" "$sparkle/Updater.app"
+    "${sign[@]}" "$app/Contents/Frameworks/Sparkle.framework"
+    "${sign[@]}" --identifier com.dan.dynomite "$app"
+elif [[ -f "$signing_dir/identity.sha1" && -f "$signing_dir/signing.keychain-db" ]]; then
     signing_identity="$(cat "$signing_dir/identity.sha1")"
     signing_password="$(cat "$signing_dir/password")"
     security unlock-keychain -p "$signing_password" "$signing_dir/signing.keychain-db"

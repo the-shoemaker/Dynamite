@@ -1,29 +1,39 @@
 # Releases
 
-Public releases live at https://github.com/the-shoemaker/Dynamite/releases. Version 1.0 retains local signing by the maintainer's explicit choice; it is not Developer ID signed or notarized. Recipients may need Apple's app-specific Open Anyway exception. A paid Apple Developer Program membership is needed for the conventional Developer ID and notarization route, not for granting Accessibility or the other privacy permissions.
+Public releases live at https://github.com/the-shoemaker/Dynamite/releases. Version 1.0.9 starts Developer ID signed, Apple-notarized distribution with a stapled ticket. Earlier releases retain their historical local signatures. The existing Sparkle key and stable feed stay unchanged so those installations can verify the notarized update. Changing the Apple signing identity may require users to grant privacy permissions again.
 
 ## Build a release
 
 The public feed URL, verification key and versions live in `scripts/release-config.sh`. Increase both `DYNOMITE_VERSION` and `DYNOMITE_BUILD_NUMBER` for every update. Bug fixes normally increment the patch version, for example 1.0.1 to 1.0.2, as well as the monotonically increasing build number. Do not ship an update distinguished only by the parenthesized build number. Keep the bundle identifier stable.
 
 ```sh
-source scripts/release-config.sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+export NOTARY_PROFILE=dynamite-notary
+# Optional: dedicated directories outside the checkout.
+export DYNOMITE_BUILD_CACHE=/path/to/temporary-build-cache
+export DYNOMITE_RELEASE_DIR=/path/to/retained-release-artifacts
 ./scripts/test.sh
-./scripts/build.sh --no-install
-./scripts/prepare-update.sh --unnotarized build/Dynamite.app releases/1.0.1-build10/ https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.1/
+./scripts/release.sh --dry-run
+./scripts/release.sh
 ```
 
-The packaging script verifies the app's code signature, preserves framework symlinks with `ditto`, and signs the archive and appcast using Sparkle's `dynamite-updates` Keychain account. It does not upload anything. Without `--unnotarized`, it also requires Gatekeeper acceptance. The older `--unnotarized-beta` spelling remains accepted for historical release scripts.
+The release Mac needs a Developer ID Application identity, GitHub CLI access to both the source and `the-shoemaker/homebrew-tap`, and notarization credentials stored with `xcrun notarytool store-credentials dynamite-notary`. Enter the Apple Account, Team ID and app-specific password at its prompts; never save them in the repo. `NOTARY_PROFILE` may name another existing profile for the same developer team.
+
+The release script signs Sparkle's XPC services, updater helpers, framework and main app inside-out with hardened runtime and secure timestamps. It submits to Apple's notary service, staples the accepted ticket, validates with Gatekeeper/stapler, and packages the stapled app. Rejected submissions and notary diagnostics are retained for recovery. Each run gets a separate artifact directory; scoped exit handlers remove disposable submission and tap files and retain failed tap checkouts when needed.
+
+It signs the archive and the merged appcast with the existing `dynamite-updates` Keychain account. `--dry-run` stops before publication. A real run creates the GitHub release, downloads and verifies its SHA-256, updates `Casks/dynamite.rb` in the tap, then commits the signed stable feed. Previous appcast entries are preserved. The lower-level `prepare-update.sh` remains available for local packaging; its historical `--unnotarized` flags are not used by the notarized release workflow.
 
 When changing the icon, run `scripts/render-icon.sh` and commit the generated `Resources/Dynamite.icns`. This renders explicit pixels, creates all ten standard/Retina PNGs and compiles them with Apple's `iconutil`. Do not construct ICNS chunks by hand. `scripts/verify-icon.sh` decodes every representation and checks the pill, background, indicator and transparent corners; the full test suite runs it too. These tools may need to run outside a restricted sandbox on macOS.
 
-Create the matching GitHub release and upload the archive plus a SHA-256 checksum file. Use the full commit SHA as the API target and set `prerelease: false` for stable releases. Verify the public download before copying the generated `appcast.xml` to the repository root. Add `<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>` to the item for Apple Silicon-only releases and re-sign the feed after any edit. The raw `main` branch appcast is the stable feed URL. Do not rename or replace an archive after signing it.
+The GitHub release targets the full source commit SHA and includes `Dynamite-<build>.zip`, `appcast.xml` and `SHA256SUMS.txt`. Apple Silicon requirements are included in the signed feed. The raw `main` branch appcast remains the stable feed URL. Do not rename or replace an archive after signing it, and re-sign the feed after any edit.
 
 ## Signing keys
 
 The Ed25519 private update key stays in the maintainer's Keychain under account `dynamite-updates`. Only the public key belongs in source control. Keep a secure backup outside the repository. Do not paste a private key into a command line, issue, build log or chat.
 
-Apple app signing and Sparkle update signing serve different purposes. The local app-signing keychain used by `scripts/build.sh` also stays outside the repository. Preserve that identity across updates where possible; changes can disrupt privacy grants. Do not send signing credentials to testers.
+When moving releases to another Mac, export this account with Sparkle's `generate_keys --account dynamite-updates -x /secure/path/backup.txt`, transfer the file securely, and import it with `generate_keys --account dynamite-updates -f /secure/path/backup.txt`. Verify that `-p` prints the public key in `scripts/release-config.sh`. A newly generated replacement key would strand existing installations; preserve the original key during the notarization transition.
+
+Apple app signing and Sparkle update signing serve different purposes. The local development keychain used by `scripts/build.sh` stays outside the repository; normal local builds can continue using it. Distribution builds set `DYNOMITE_SIGN_IDENTITY` to Developer ID Application and retain the bundle identifier `com.dan.dynomite`. Do not send signing credentials to testers.
 
 The first public beta is the starting point for future updates. Before shipping a later update, test the actual upgrade from this beta, including cancellation, relaunch, permission retention and login startup. A successful archive-signature check does not prove the entire updater flow works on another Mac.
 
