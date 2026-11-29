@@ -4,6 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.0.9</title>
+      <pubDate>Sun, 29 Nov 2026 19:22:07 +0100</pubDate>
+      <sparkle:version>18</sparkle:version>
+      <sparkle:shortVersionString>1.0.9</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.0.9/Dynamite-18.zip" length="2936020" type="application/octet-stream" sparkle:edSignature="OLLi9eUPEYCQWCxZwJ0uAREriSIWD1gYCps3pUsm1+zhkRRPzJsf5/KwcMa4b+odIVHyWEa/1/G0XNsunhjECQ=="></enclosure>
+      <description>&lt;p&gt;Developer ID signed, Apple-notarized release with a stapled ticket. Also available through the-shoemaker/tap/dynamite on Homebrew.&lt;/p&gt;&lt;p&gt;When upgrading from an older locally signed build, macOS may ask you to grant Accessibility and other permissions again. Settings are preserved.&lt;/p&gt;</description>
+    </item>
+    <item>
       <title>1.0.8</title>
       <pubDate>Sun, 29 Nov 2026 16:57:49 +0100</pubDate>
       <sparkle:version>17</sparkle:version>
@@ -75,6 +85,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ukAJb2zXU04yDGuD4RbDi3Oi7G99BRMFCRNSche4M+JeQtud1kG9qALwJ7+5yE355DrJFwqXukOcvKPNrrrvBQ==
-length: 7062
+edSignature: dcK0F83a/n71AwjKkQ8lhK9anXB+D1b9v9EbO5DyBS6aJAO0ywbNrbaTcqmrlNEmaWrUuvwGtzzqbv+3ScJ8Dw==
+length: 8052
 -->
