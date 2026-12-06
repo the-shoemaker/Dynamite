@@ -21,6 +21,16 @@ final class BluetoothMonitor: NSObject, ObservableObject {
     var onAirPodsReady: (() -> Void)?
     var airPodsEnabled = false
     var showAirPodsCaseBattery = false
+    var onLowBattery: ((Activity) -> Void)?
+    /// Warning levels; nil turns that warning off.
+    var earbudsLowThreshold: Int?
+    var caseLowThreshold: Int?
+    /// Off unless the AirPods low-battery activity is on. Then connected AirPods
+    /// are re-read once a minute in-process (no system_profiler, no scanning).
+    var lowBatteryWarnings = false { didSet { if oldValue != lowBatteryWarnings { updateLowBatteryPolling() } } }
+    private var lowBatteryWatch = AirPodsLowBattery.Watch()
+    private var lowBatteryTimer: Timer?
+    private var lowBatteryReadPending = false
     private var notification: IOBluetoothUserNotification?
     private var disconnects: [String: IOBluetoothUserNotification] = [:]
     private var outputReadPending = false // Main thread.
@@ -84,6 +94,8 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         outputReadPending = false
         reads.async { [weak self] in self?.outputGeneration = nil; self?.lastOutputDevice = nil }
         lastAnnouncement = nil
+        lowBatteryWatch.reset()
+        updateLowBatteryPolling()
         pendingCaseReports.removeAll()
         generation = UUID()
         notification?.unregister()
@@ -285,6 +297,50 @@ final class BluetoothMonitor: NSObject, ObservableObject {
             onAirPodsReady?()
         }
         if reading.needsCaseReport { requestCaseReport() }
+        // Connecting already low is shown in red on this activity; only later
+        // drops while connected produce a warning.
+        lowBatteryWatch.start(identifier, Self.levels(reading))
+        updateLowBatteryPolling()
+    }
+    private static func levels(_ reading: AirPodsBattery.Reading) -> AirPodsLowBattery.Levels {
+        AirPodsLowBattery.Levels(earbuds: reading.percentage, chargingCase: reading.caseLevel)
+    }
+    private func updateLowBatteryPolling() {
+        let needed = running && airPodsEnabled && lowBatteryWarnings && !lowBatteryWatch.isEmpty
+        if needed && lowBatteryTimer == nil {
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.checkLowBattery() }
+            timer.tolerance = 15
+            RunLoop.main.add(timer, forMode: .common)
+            lowBatteryTimer = timer
+        } else if !needed {
+            lowBatteryTimer?.invalidate()
+            lowBatteryTimer = nil
+        }
+    }
+    private func checkLowBattery() {
+        guard running, airPodsEnabled, lowBatteryWarnings, !lowBatteryReadPending else { return }
+        lowBatteryReadPending = true
+        let token = generation
+        let watched = Set(lowBatteryWatch.devices)
+        reads.async { [weak self] in
+            let readings = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).compactMap { device -> (String, AirPodsBattery.Reading)? in
+                guard let id = device.addressString, watched.contains(id), device.isConnected(),
+                      let reading = AirPodsBattery.read(device) else { return nil }
+                return (id, reading)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == token else { return }
+                self.lowBatteryReadPending = false
+                guard self.running, self.airPodsEnabled, self.lowBatteryWarnings else { return }
+                for (id, reading) in readings where self.disconnects[id] != nil {
+                    // Both at once is rare; the case warning then follows the earbuds one.
+                    for (part, level) in self.lowBatteryWatch.consume(id, Self.levels(reading),
+                            earbuds: self.earbudsLowThreshold, chargingCase: self.caseLowThreshold) {
+                        self.onLowBattery?(AirPodsLowBattery.activity(part, level: level, symbol: reading.symbol))
+                    }
+                }
+            }
+        }
     }
     private func requestCaseReport() {
         guard showAirPodsCaseBattery, let announcement = lastAnnouncement, !announcement.triedCaseReport else { return }
@@ -331,6 +387,8 @@ final class BluetoothMonitor: NSObject, ObservableObject {
             self?.devices.removeAll { $0.id == identifier }
             self?.pendingCaseReports.removeValue(forKey: identifier)
             if self?.lastAnnouncement?.identifier == identifier { self?.lastAnnouncement = nil }
+            self?.lowBatteryWatch.forget(identifier)
+            self?.updateLowBatteryPolling()
         }
     }
 }

@@ -309,6 +309,11 @@ enum PreviewRenderer {
         var options = Preferences()
         options.features[.clockTimer] = FeaturePreference(showProgressBar: true)
         options.showAirPodsCaseBattery = true
+        options.features[.airPodsLowBattery] = FeaturePreference(enabled: true)
+        options.features[.airPodsCaseLowBattery] = FeaturePreference(enabled: true)
+        var filled = Preferences()
+        filled.fillBatteryBarToTarget = true
+        filled.chargeTarget = 80
         let rows: [(String, Activity)] = [
             ("Volume · 0%", Activity(.volume, value: 0)),
             ("Volume · 65%", Activity(.volume, value: 65)),
@@ -328,7 +333,14 @@ enum PreviewRenderer {
             ("AirPods · case on", Activity.preview(.airPods, preferences: options)),
             ("AirPods · case off", Activity.preview(.airPods)),
             ("AirPods · case unavailable", Activity(.airPods, value: 75, symbol: "airpodspro", showsAirPodsCaseBattery: true)),
-            ("AirPods · earbuds unavailable", Activity(.airPods, value: 0, symbol: "airpodspro", showsPercentage: false, caseBatteryPercentage: 100, showsAirPodsCaseBattery: true))
+            ("AirPods · earbuds unavailable", Activity(.airPods, value: 0, symbol: "airpodspro", showsPercentage: false, caseBatteryPercentage: 100, showsAirPodsCaseBattery: true)),
+            ("AirPods · earbuds low", Activity(.airPods, value: 15, symbol: "airpodspro", caseBatteryPercentage: 82).applying(ActivityAppearance(options))),
+            ("AirPods · case low", Activity(.airPods, value: 75, symbol: "airpodspro", caseBatteryPercentage: 10).applying(ActivityAppearance(options))),
+            ("AirPods low battery", Activity.preview(.airPodsLowBattery, preferences: options)),
+            ("AirPods case low battery", Activity.preview(.airPodsCaseLowBattery, preferences: options)),
+            ("Charging 40% · fill at 80%", Activity(.charging, value: 40).applying(ActivityAppearance(filled))),
+            ("Charge target 80% · fill at 80%", Activity(.chargeTarget, value: 80, label: "Target reached").applying(ActivityAppearance(filled))),
+            ("On battery 92% · fill at 80%", Activity(.powerDisconnected, value: 92, label: "On battery").applying(ActivityAppearance(filled)))
         ]
         for notched in [true, false] {
             let geometry = IslandGeometry(safeTop: notched ? 38 : 0, notchWidth: notched ? 220 : 0, referenceHeight: 38)

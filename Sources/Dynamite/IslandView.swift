@@ -4,14 +4,14 @@ import IslandCore
 extension Feature {
     var tint: Color {
         switch self {
-        case .volume, .brightness, .keyboardBrightness, .powerDisconnected, .battery, .dateTime: return .white
+        case .volume, .brightness, .keyboardBrightness, .powerDisconnected, .battery, .dateTime, .airPods: return .white
         case .microphoneMute: return Color(red: 1, green: 0.34, blue: 0.35)
         case .internetOffline: return Color(red: 1, green: 0.28, blue: 0.29)
         case .internetOnline: return Color(red: 0.29, green: 0.91, blue: 0.48)
-        case .charging, .chargeTarget, .airPods: return Color(red: 0.29, green: 0.91, blue: 0.48)
+        case .charging, .chargeTarget: return Color(red: 0.29, green: 0.91, blue: 0.48)
         case .lowPowerMode, .clockTimer: return IslandStyle.orange
         case .focus: return .purple
-        case .lowBattery: return Color(red: 1, green: 0.28, blue: 0.29)
+        case .lowBattery, .airPodsLowBattery, .airPodsCaseLowBattery: return IslandStyle.red
         case .capsLock: return Color(red: 0.25, green: 0.62, blue: 1)
         case .hotspot, .wifi, .bluetooth, .airDrop: return Color(red: 0.22, green: 0.72, blue: 1)
         }
@@ -24,7 +24,13 @@ extension Activity {
         if feature == .microphoneMute && isActive { return Color(red: 0.29, green: 0.91, blue: 0.48) }
         if feature == .lowPowerMode && !isActive { return .white }
         if feature == .focus && !isActive { return feature.tint.opacity(0.5) }
+        if earbudsLow { return IslandStyle.red }
         return feature.tint
+    }
+    /// The case wing is coloured on its own: one low side does not tint the other.
+    var caseTint: Color {
+        if feature != .airPods { return tint }
+        return caseLow ? IslandStyle.red : feature.tint
     }
 }
 
@@ -33,6 +39,7 @@ enum IslandStyle {
     static let dismissal = Animation.spring(response: 0.40, dampingFraction: 0.56)
     static let notchDismissal = Animation.timingCurve(0.22, 0.82, 0.24, 1, duration: 0.44)
     static let orange = Color(red: 1, green: 0.62, blue: 0.04)
+    static let red = Color(red: 1, green: 0.28, blue: 0.29)
 }
 
 final class IslandPresentation: ObservableObject {
@@ -171,6 +178,7 @@ struct IslandSurface: View {
                             .font(.system(size: 14, weight: .semibold)).symbolRenderingMode(.hierarchical)
                             .frame(width: 22)
                     }
+                    .foregroundStyle(activity.caseTint)
                     .transition(replacement(from: 6))
                 } else {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {

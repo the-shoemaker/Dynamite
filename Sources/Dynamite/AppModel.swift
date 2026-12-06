@@ -75,6 +75,7 @@ final class AppModel: ObservableObject {
         }
         bluetooth.onAirPodsReady = { [weak self] in self?.nativeNotifications.airPodsConnected() }
         bluetooth.onUpdate = { [weak self] activity in self?.island.updateVisibleActivity(activity) }
+        bluetooth.onLowBattery = { [weak self] activity in self?.show(activity) }
         wireless.onConnect = { [weak self] activity in self?.wirelessConnected(activity) }
         internet.onChange = { [weak self] state, announce in self?.internetChanged(state, announce: announce) }
         microphone.onChange = { [weak self] activity in self?.show(activity) }
@@ -186,6 +187,8 @@ final class AppModel: ObservableObject {
         settings.$preferences.map { ActivityAppearance($0) }.removeDuplicates()
             .sink { [weak self] in
                 self?.bluetooth.showAirPodsCaseBattery = $0.showAirPodsCaseBattery
+                self?.bluetooth.earbudsLowThreshold = $0.airPodsLowThreshold
+                self?.bluetooth.caseLowThreshold = $0.airPodsCaseLowThreshold
                 self?.island.configureAppearance($0)
             }.store(in: &subscriptions)
         settings.$preferences.removeDuplicates(by: { old, new in
@@ -333,6 +336,8 @@ final class AppModel: ObservableObject {
         if !sleeping && !preferences.paused && (preferences.preference(for: .hotspot).enabled || preferences.preference(for: .wifi).enabled) { wireless.start() }
         else { wireless.stop() }
         bluetooth.airPodsEnabled = preferences.preference(for: .airPods).enabled
+        bluetooth.lowBatteryWarnings = bluetooth.airPodsEnabled &&
+            [.airPodsLowBattery, .airPodsCaseLowBattery].contains { preferences.preference(for: $0).enabled }
         if !sleeping && !preferences.paused && (preferences.preference(for: .bluetooth).enabled || bluetooth.airPodsEnabled) { bluetooth.start() }
         else { bluetooth.stop() }
         if preferences.paused || !preferences.preference(for: .brightness).enabled {
@@ -398,10 +403,18 @@ final class AppModel: ObservableObject {
               let shortcut = preferences.activityShortcuts[feature.rawValue] else { return }
         let request = UUID()
         shortcutRequest = request
-        if feature == .airPods {
+        if [.airPods, .airPodsLowBattery, .airPodsCaseLowBattery].contains(feature) {
             bluetooth.readAirPodsActivity { [weak self] activity in
                 guard let self, self.shortcutRequest == request else { return }
-                self.show(activity, durationOverride: shortcut.durationOverride)
+                if feature == .airPods { self.show(activity, durationOverride: shortcut.durationOverride); return }
+                // Like the Mac low-battery shortcut: only when something is low.
+                let preferences = self.settings.preferences
+                let part: (AirPodsLowBattery.Part, Int)? = feature == .airPodsLowBattery ?
+                    (activity.showsPercentage && activity.value <= preferences.airPodsLowThreshold ? (.earbuds, activity.value) : nil) :
+                    activity.caseBatteryPercentage.flatMap { $0 <= preferences.airPodsCaseLowThreshold ? (.chargingCase, $0) : nil }
+                if let (part, level) = part {
+                    self.show(AirPodsLowBattery.activity(part, level: level, symbol: activity.symbol), durationOverride: shortcut.durationOverride)
+                }
             }
         } else if [.brightness, .volume, .keyboardBrightness, .battery, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode].contains(feature) {
             let screen = preferences.placement == .main ? NSScreen.main : IslandController.pointerScreen()

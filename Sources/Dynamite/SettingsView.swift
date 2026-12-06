@@ -173,7 +173,7 @@ struct SettingsView: View {
                     else if feature == .bluetooth { BluetoothGlyph().frame(width: 19, height: 19) }
                     else { Image(systemName: feature.symbol).font(.system(size: 16)) }
                 }
-                    .foregroundStyle(feature == .volume || feature == .brightness || feature == .powerDisconnected ? Color.primary : feature.tint)
+                    .foregroundStyle(feature.tint == .white ? Color.primary : feature.tint)
                     .frame(width: 22)
                 Button {
                     previewFeature = feature
@@ -256,7 +256,7 @@ struct SettingsView: View {
                     if feature == .focus {
                         Button("Open Full Disk Access settings") { openFocusAccess() }
                     }
-                    if feature == .chargeTarget || feature == .lowBattery {
+                    if [.chargeTarget, .lowBattery, .airPodsLowBattery, .airPodsCaseLowBattery].contains(feature) {
                         HStack {
                             Text("Notify at").frame(width: 74, alignment: .leading)
                             Slider(value: threshold(feature), in: feature == .chargeTarget ? 50...100 : 5...40, step: 5)
@@ -264,6 +264,10 @@ struct SettingsView: View {
                             Text("\(Int(threshold(feature).wrappedValue))%")
                                 .monospacedDigit().frame(width: 76, alignment: .trailing)
                         }
+                    }
+                    if feature == .chargeTarget {
+                        Toggle("Fill battery bars at target", isOn: $settings.preferences.fillBatteryBarToTarget)
+                            .disabled(settings.preferences.chargeTarget == 100)
                     }
                     if let hint = activityHint(feature) {
                         Text(hint).foregroundStyle(.secondary)
@@ -279,7 +283,13 @@ struct SettingsView: View {
         switch feature {
         case .clockTimer: return "Hover for controls; click the time to open Clock."
         case .airDrop: return "Shows files received in Downloads."
-        case .airPods: return "Shows the lower earbud battery level."
+        case .airPods: return "Shows the lower earbud battery level. With a low-battery warning on, levels at or below it are red."
+        case .airPodsLowBattery: return settings.preferences.preference(for: .airPods).enabled ?
+            "Warns once when the earbuds drop to this level while connected." : "Requires AirPods battery."
+        case .airPodsCaseLowBattery: return settings.preferences.preference(for: .airPods).enabled ?
+            "Warns once when the case drops to this level. macOS updates the case level only when it is open or the AirPods are in it." : "Requires AirPods battery."
+        case .chargeTarget: return settings.preferences.chargeTarget == 100 ? nil :
+            "Filling at target makes battery bars full at \(settings.preferences.chargeTarget)%. The percentage stays exact; low battery always shows the real level."
         case .microphoneMute: return "Tracks the Mac’s microphone; app mute buttons may differ."
         case .brightness: return "Brightness keys control the normal range."
         case .focus: return "Requires Full Disk Access."
@@ -287,9 +297,13 @@ struct SettingsView: View {
         }
     }
     private func threshold(_ feature: Feature) -> Binding<Double> {
-        Binding(get: { Double(feature == .chargeTarget ? settings.preferences.chargeTarget : settings.preferences.lowThreshold) },
+        Binding(get: { Double(feature == .chargeTarget ? settings.preferences.chargeTarget :
+                              feature == .airPodsLowBattery ? settings.preferences.airPodsLowThreshold :
+                              feature == .airPodsCaseLowBattery ? settings.preferences.airPodsCaseLowThreshold : settings.preferences.lowThreshold) },
                 set: {
                     if feature == .chargeTarget { settings.preferences.chargeTarget = Int($0) }
+                    else if feature == .airPodsLowBattery { settings.preferences.airPodsLowThreshold = Int($0) }
+                    else if feature == .airPodsCaseLowBattery { settings.preferences.airPodsCaseLowThreshold = Int($0) }
                     else { settings.preferences.lowThreshold = Int($0) }
                 })
     }

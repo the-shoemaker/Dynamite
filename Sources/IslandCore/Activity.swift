@@ -1,9 +1,9 @@
 import Foundation
 
 public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
-    case volume, microphoneMute, brightness, keyboardBrightness, battery, charging, powerDisconnected, chargeTarget, lowBattery, lowPowerMode, capsLock, hotspot, wifi, internetOffline, internetOnline, bluetooth, airPods, focus, clockTimer, dateTime, airDrop
+    case volume, microphoneMute, brightness, keyboardBrightness, battery, charging, powerDisconnected, chargeTarget, lowBattery, lowPowerMode, capsLock, hotspot, wifi, internetOffline, internetOnline, bluetooth, airPods, airPodsLowBattery, airPodsCaseLowBattery, focus, clockTimer, dateTime, airDrop
     public var id: String { rawValue }
-    public var defaultDuration: Double { self == .lowBattery ? 5 : 2 }
+    public var defaultDuration: Double { [.lowBattery, .airPodsLowBattery, .airPodsCaseLowBattery].contains(self) ? 5 : 2 }
     public var title: String {
         switch self {
         case .volume: return "Volume"
@@ -23,6 +23,8 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         case .internetOnline: return "Internet online"
         case .bluetooth: return "Bluetooth connected"
         case .airPods: return "AirPods battery"
+        case .airPodsLowBattery: return "AirPods low battery"
+        case .airPodsCaseLowBattery: return "AirPods case low battery"
         case .focus: return "Focus"
         case .clockTimer: return "Clock timers"
         case .dateTime: return "Date & time"
@@ -48,6 +50,8 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         case .internetOnline: return "network"
         case .bluetooth: return "bluetooth" // Rendered with the shared vector BluetoothGlyph.
         case .airPods: return "airpodspro"
+        case .airPodsLowBattery: return "airpodspro"
+        case .airPodsCaseLowBattery: return "airpodspro.chargingcase.wireless"
         case .focus: return "moon.fill"
         case .clockTimer: return "timer"
         case .dateTime: return "calendar"
@@ -58,6 +62,11 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
         [.volume, .brightness, .keyboardBrightness, .battery, .charging, .powerDisconnected, .chargeTarget, .lowBattery, .lowPowerMode, .clockTimer].contains(self)
     }
     public var defaultShowsProgressBar: Bool { supportsProgressBar && self != .clockTimer }
+    /// Mac battery bars that can be drawn full at the charge target. Low battery
+    /// is a warning and always shows the real level.
+    public var fillsToChargeTarget: Bool {
+        [.battery, .charging, .powerDisconnected, .chargeTarget, .lowPowerMode].contains(self)
+    }
 }
 
 public struct FeaturePreference: Codable, Equatable {
@@ -95,12 +104,18 @@ public struct Preferences: Codable, Equatable {
     public var keepOfflineVisible = false
     public var internetProbeAddress = InternetProbeSettings.defaultAddress
     public var showAirPodsCaseBattery = false
+    /// Mac battery bars are drawn full at `chargeTarget`; the number stays exact.
+    public var fillBatteryBarToTarget = false
+    /// Earbud and case warning levels. With a warning on, levels at or below
+    /// its threshold are also red on the AirPods activity.
+    public var airPodsLowThreshold = 20
+    public var airPodsCaseLowThreshold = 20
     public var activityShortcuts: [String: ActivityShortcut] = [:]
     public var dateTimeSchedule = DateTimeSchedule.off
     public var dateTimeIntervalMinutes = 15
     public init() {}
     private enum CodingKeys: String, CodingKey {
-        case features, chargeTarget, lowThreshold, placement, paused, showMenuBarIcon, keepSettingsOnTop, vividCompatibility, smoothBrightness, keepOfflineVisible, internetProbeAddress, showAirPodsCaseBattery
+        case features, chargeTarget, lowThreshold, placement, paused, showMenuBarIcon, keepSettingsOnTop, vividCompatibility, smoothBrightness, keepOfflineVisible, internetProbeAddress, showAirPodsCaseBattery, fillBatteryBarToTarget, airPodsLowThreshold, airPodsCaseLowThreshold
         case activityShortcuts, dateTimeSchedule, dateTimeIntervalMinutes
     }
     public init(from decoder: Decoder) throws {
@@ -122,18 +137,23 @@ public struct Preferences: Codable, Equatable {
         keepOfflineVisible = try values.decodeIfPresent(Bool.self, forKey: .keepOfflineVisible) ?? false
         internetProbeAddress = try values.decodeIfPresent(String.self, forKey: .internetProbeAddress) ?? InternetProbeSettings.defaultAddress
         showAirPodsCaseBattery = try values.decodeIfPresent(Bool.self, forKey: .showAirPodsCaseBattery) ?? false
+        fillBatteryBarToTarget = (try? values.decodeIfPresent(Bool.self, forKey: .fillBatteryBarToTarget)) ?? false
+        airPodsLowThreshold = (try? values.decodeIfPresent(Int.self, forKey: .airPodsLowThreshold)) ?? 20
+        airPodsCaseLowThreshold = (try? values.decodeIfPresent(Int.self, forKey: .airPodsCaseLowThreshold)) ?? 20
         activityShortcuts = (try? values.decode([String: ActivityShortcut].self, forKey: .activityShortcuts)) ?? [:]
         dateTimeSchedule = (try? values.decode(DateTimeSchedule.self, forKey: .dateTimeSchedule)) ?? .off
         dateTimeIntervalMinutes = (try? values.decode(Int.self, forKey: .dateTimeIntervalMinutes)) ?? 15
     }
     public func preference(for feature: Feature) -> FeaturePreference {
-        var value = features[feature] ?? FeaturePreference(enabled: ![.lowBattery, .focus, .internetOffline, .internetOnline].contains(feature), duration: feature.defaultDuration)
+        var value = features[feature] ?? FeaturePreference(enabled: ![.lowBattery, .airPodsLowBattery, .airPodsCaseLowBattery, .focus, .internetOffline, .internetOnline].contains(feature), duration: feature.defaultDuration)
         value.showProgressBar = feature.supportsProgressBar && (value.showProgressBar ?? feature.defaultShowsProgressBar)
         return value
     }
     public mutating func normalize() {
         chargeTarget = min(100, max(50, chargeTarget))
         lowThreshold = min(40, max(5, lowThreshold))
+        airPodsLowThreshold = min(40, max(5, airPodsLowThreshold))
+        airPodsCaseLowThreshold = min(40, max(5, airPodsCaseLowThreshold))
         internetProbeAddress = InternetProbeSettings.normalizedAddress(internetProbeAddress) ?? InternetProbeSettings.defaultAddress
         dateTimeIntervalMinutes = min(1440, max(1, dateTimeIntervalMinutes))
         var acceptedShortcuts: [ActivityShortcut] = []
@@ -170,7 +190,7 @@ public struct Preferences: Codable, Equatable {
         merge(\.chargeTarget); merge(\.lowThreshold); merge(\.placement); merge(\.paused)
         merge(\.showMenuBarIcon); merge(\.keepSettingsOnTop); merge(\.vividCompatibility)
         merge(\.smoothBrightness); merge(\.keepOfflineVisible); merge(\.internetProbeAddress)
-        merge(\.showAirPodsCaseBattery)
+        merge(\.showAirPodsCaseBattery); merge(\.fillBatteryBarToTarget); merge(\.airPodsLowThreshold); merge(\.airPodsCaseLowThreshold)
         merge(\.dateTimeSchedule); merge(\.dateTimeIntervalMinutes)
         result.normalize()
         return result
@@ -209,6 +229,11 @@ public struct Activity: Equatable {
     public private(set) var dateTime: Date?
     public var showsProgressBar: Bool
     public var showsAirPodsCaseBattery: Bool
+    /// Battery level drawn as a full bar (the charge target), when enabled.
+    public private(set) var progressCeiling: Int?
+    /// AirPods levels at or below these are shown as low (nil: that warning is off).
+    public private(set) var airPodsLowThreshold: Int?
+    public private(set) var airPodsCaseLowThreshold: Int?
     public init(_ feature: Feature, value: Int, label: String? = nil, symbol: String? = nil, isBoosted: Bool = false, isActive: Bool = true, sourceDisplayID: UInt32? = nil, remainingSeconds: Int? = nil, isPersistentIndicator: Bool = false, showsPercentage: Bool = true, totalDurationSeconds: Int? = nil, caseBatteryPercentage: Int? = nil, showsProgressBar: Bool? = nil, showsAirPodsCaseBattery: Bool = false) {
         self.feature = feature
         self.originalValue = max(0, min(100, value))
@@ -239,7 +264,21 @@ public struct Activity: Equatable {
             guard let remainingSeconds, let totalDurationSeconds else { return nil }
             return min(1, max(0, Double(remainingSeconds) / Double(totalDurationSeconds)))
         }
+        if let progressCeiling, progressCeiling < 100, feature.fillsToChargeTarget {
+            return min(1, Double(originalValue) / Double(progressCeiling))
+        }
         return keyboardBrightnessLevel ?? Double(originalValue) / 100
+    }
+    private var isAirPodsLevel: Bool { [.airPods, .airPodsLowBattery, .airPodsCaseLowBattery].contains(feature) }
+    /// The earbud side (icon and percentage) is at or below the AirPods low level.
+    public var earbudsLow: Bool {
+        guard isAirPodsLevel, showsPercentage, let airPodsLowThreshold else { return false }
+        return originalValue <= airPodsLowThreshold
+    }
+    /// The case side is at or below the case low level.
+    public var caseLow: Bool {
+        guard isAirPodsLevel, let caseBatteryPercentage, let airPodsCaseLowThreshold else { return false }
+        return caseBatteryPercentage <= airPodsCaseLowThreshold
     }
     public var displaysProgressBar: Bool { showsProgressBar && progressFraction != nil }
     public var displaysAirPodsCase: Bool { feature == .airPods && showsAirPodsCaseBattery && caseBatteryPercentage != nil }
@@ -247,6 +286,9 @@ public struct Activity: Equatable {
         var result = self
         result.showsProgressBar = appearance.progressBars[feature] == true
         result.showsAirPodsCaseBattery = appearance.showAirPodsCaseBattery
+        result.progressCeiling = feature.fillsToChargeTarget ? appearance.batteryBarCeiling : nil
+        result.airPodsLowThreshold = isAirPodsLevel ? appearance.airPodsLowThreshold : nil
+        result.airPodsCaseLowThreshold = isAirPodsLevel ? appearance.airPodsCaseLowThreshold : nil
         return result
     }
     public static func preview(_ feature: Feature, preferences: Preferences? = nil) -> Activity {
@@ -273,6 +315,10 @@ public struct Activity: Equatable {
         case .internetOnline: return Activity(feature, value: 0, label: "Internet")
         case .bluetooth: return Activity(feature, value: 0, label: "Bluetooth")
         case .airPods: return Activity(feature, value: 75, label: "AirPods", caseBatteryPercentage: 82)
+        case .airPodsLowBattery:
+            return AirPodsLowBattery.activity(.earbuds, level: preferences?.airPodsLowThreshold ?? 20, symbol: "airpodspro")
+        case .airPodsCaseLowBattery:
+            return AirPodsLowBattery.activity(.chargingCase, level: preferences?.airPodsCaseLowThreshold ?? 20, symbol: "airpodspro")
         case .focus: return Activity(feature, value: 0, label: "Focus")
         case .clockTimer: return Activity(feature, value: 0, label: "Timer", remainingSeconds: 119, totalDurationSeconds: 180)
         case .dateTime: return Activity(dateTime: Date())
