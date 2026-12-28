@@ -2,30 +2,37 @@
 
 ![Dynamite: compact volume feedback in the MacBook notch](docs/images/showcase-hero.png)
 
-Dynamite turns volume, brightness, Focus changes and other everyday status updates into compact, animated feedback.
+**Dynamite shows volume, brightness, battery, Focus and other status changes in your Mac's notch.** On displays without a notch, it uses a small floating pill.
 
-Built with SwiftUI and AppKit, with a floating pill for displays without a notch.
+[**Download 1.0.11**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
-**1.0.10 · Apple Silicon · Developer ID signed and Apple-notarized**
+Free and open source · Apple Silicon · macOS 14 or later, tested on macOS 27 · Signed and notarized by Apple
 
-[Download Dynamite](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
+```sh
+brew install --cask the-shoemaker/tap/dynamite
+```
 
-## What it does
+## What you can do with it
 
-- Volume and brightness feedback, including supported external displays and AirPods volume gestures.
-- Keyboard brightness feedback, with optional integration for the Raycast keyboard brightness helper.
-- Optional progress bars for volume, display and keyboard brightness, battery alerts and Clock timers.
-- Microphone mute and unmute feedback for the default Mac input, including input volume set to zero.
-- Caps Lock, charging, battery and Low Power Mode status.
-- Global shortcuts for activities such as Battery, with a duration override for each shortcut.
-- A compact date and time display on demand, hourly or at a custom interval.
-- Focus changes, Bluetooth connections and real AirPods battery readings when available.
-- Clock countdowns with pause/resume and expanded Repeat/Stop controls when a timer finishes.
-- Completed AirDrop receipts with Open and Show in Finder.
-- Independent internet offline/online alerts, with an optional persistent offline indicator. Brief alerts replace the top status, then restore it. Additional long-running activities use lower pills.
-- Adjustable durations from half a second to an hour, display previews, optional login startup and independent activity switches.
+**See what just changed**
+- Volume, display brightness and keyboard brightness, including supported external displays and AirPods volume swipes
+- Microphone muted or unmuted, Caps Lock, and Focus on or off
+- Wi-Fi, Personal Hotspot and Bluetooth connections, and when your internet goes down or comes back
 
-Dynamite hides recognized native popups when its replacement is available. Some integrations depend on private macOS interfaces, so replacement is not guaranteed on every system. AirDrop requests and transfer progress still use Apple's UI.
+**Keep an eye on batteries**
+- Charging, charge target, low battery and Low Power Mode
+- AirPods battery on connection, with the case level if you want it
+- Separate low-battery warnings for the earbuds and the case, each with its own level
+- Optional progress bars that can appear full at your charge target
+
+**Act without opening another app**
+- Pause, resume, repeat or stop a Clock timer
+- Open a file you received with AirDrop, or show it in Finder
+
+**Make it yours**
+- Turn each activity on or off and choose how long it stays, from half a second to an hour
+- Show activities such as Battery with a global shortcut
+- Show the date and time on demand, every hour or at your own interval
 
 ![Microphone mute, Focus, AirPods battery and Low Power Mode in external-display pills](docs/images/showcase-status.png)
 
@@ -33,96 +40,79 @@ Dynamite hides recognized native popups when its replacement is available. Some 
 
 ## Install
 
-With Homebrew:
+Use the Homebrew command above, or install it yourself:
 
-```sh
-brew install --cask the-shoemaker/tap/dynamite
-```
+1. Download the ZIP from [Releases](https://github.com/the-shoemaker/Dynamite/releases/latest) and unzip it.
+2. Move **Dynamite.app** to **Applications** before you open it.
+3. Open it and follow the permission setup. You can change everything later in Settings → Integrations.
 
-Or install manually:
+**Updates:** use Check for Updates in About, or turn on automatic checks there. `brew upgrade --cask the-shoemaker/tap/dynamite` works too.
 
-1. Download the ZIP from [Releases](https://github.com/the-shoemaker/Dynamite/releases) and unzip it.
-2. Move **Dynamite.app** to **Applications** before launching or granting permissions.
-3. Open it and confirm the normal downloaded-app prompt if macOS shows one.
-4. Follow Permission setup. Optional integrations can be enabled later from Settings → Integrations.
-
-Version 1.0.10 is signed with Developer ID Application, notarized by Apple, and includes a stapled notarization ticket. It passes Gatekeeper without an Open Anyway exception. You do not need a paid developer account to use it or grant its permissions.
-
-When upgrading from 1.0.8 or an older locally signed build, macOS may ask you to grant Accessibility and other permissions again because the app's Apple signing identity changed. Your Dynamite settings are preserved. See [Permissions](#permissions) if an integration needs access again.
-
-This archive contains an **Apple Silicon executable**. Intel Macs are not supported. The deployment minimum is macOS 14, but testing has been on macOS 27; a recipient has confirmed installation on another Mac, while older macOS versions and the full permission/update flow still need verification. Private integrations are not guaranteed across all macOS versions.
+Coming from 1.0.8 or older? macOS may ask for Accessibility and other permissions once more because the app's signature changed in 1.0.9. Your settings are kept.
 
 ## Permissions
 
 | Access | Used for |
 | --- | --- |
-| Accessibility | Media-key replacement, Caps Lock observation, Clock controls and recognized native-popup handling. |
-| Full Disk Access, optional | Reading the protected Focus state file. macOS grants broader access than this one file. |
-| Downloads, optional | Detecting completed AirDrop files and offering file actions. File contents are not read. |
-| Bluetooth, if macOS requests it | Accessory connection and battery status. |
+| Accessibility | Replacing the volume and brightness popups, Caps Lock, Clock controls |
+| Full Disk Access, optional | Reading the Focus state, which macOS keeps in a protected file. macOS only offers this as access to the whole disk. |
+| Downloads, optional | Noticing files received with AirDrop. Dynamite does not read their contents. |
+| Bluetooth, if macOS asks | Connection and battery status of your accessories |
 
-Permissions belong to each Mac and user. They do not travel with the download. Setup checks current access and offers an optional Open at login switch. Reopen it in Integrations if needed. Microphone status uses Core Audio properties; Dynamite does not record microphone audio or follow a call app's independent mute button.
+## Privacy
 
-## Known issues and limits
+Dynamite has no account, analytics or tracking. It never records microphone audio.
 
-- The Settings toolbar can briefly show an overflow button when expanding the sidebar. This visual issue is still being worked on.
-- The native AirPods connection and swipe volume popups can appear alongside Dynamite on macOS 27.2.
-- Clock and Focus use undocumented state formats. Some Clock controls currently depend on English labels. Other languages need testing. One finished Clock timer uses Dynamite's action card; additional simultaneous alerts keep their native controls.
-- AirDrop supports **completed files received in Downloads**, not incoming acceptance, live progress, outgoing transfers or items opened directly in another app.
-- AirPods battery availability varies by model and firmware. The optional case percentage appears when the device reports it.
-- External brightness depends on supported hardware and compatible MonitorControl profiles. Unsupported controls fall back to their existing handling.
-- The low-battery reminder is additional feedback. Apple's critical-battery warning remains enabled.
-- Upgrades from the older locally signed releases may need fresh privacy grants after the transition to Developer ID signing.
+It uses the network for two things:
+- **Internet status:** while the offline or online activity is on, it pings `9.9.9.9` (Quad9). You can enter another address in Settings.
+- **Updates:** it asks GitHub for new versions when you check, or automatically if you turn that on.
 
-For a useful bug report, include your macOS version, Mac model, display setup, the affected activity and reproduction steps. Avoid posting device addresses, private filenames or unredacted notification screenshots.
+## Native popups
 
-Activities are grouped into collapsible sections. Macs without an internal battery hide battery activities and their previews; AirPods battery feedback remains available.
+Dynamite hides Apple's popup when it shows its own. This depends on private parts of macOS, so results differ by version:
 
-Internet offline and Internet online are separate, optional switches in Activities. Offline is red for the selected duration, or purple with Keep visible while offline. Either indication clears when the connection changes, even if its duration has not expired. The shared ping target defaults to Quad9's `9.9.9.9` and has Apply and Reset controls. The IPv4 address must respond to ICMP ping; a blocked or unreachable target can appear offline even if other internet services work. Wi-Fi and Hotspot confirmations describe the link and take precedence over a duplicate online confirmation during reconnect.
+| | macOS 27.3 | macOS 27.2 |
+| --- | --- | --- |
+| Volume | Hidden; a very brief flicker is possible | Can appear next to Dynamite |
+| AirPods connection | Uses the same method; not yet confirmed in everyday use | Can appear next to Dynamite |
+| Focus and low battery | Uses the same method; not yet confirmed in everyday use | Can appear next to Dynamite |
+
+A popup with a button, such as turning on Low Power Mode, always stays. The details are in the [27.3 test notes](docs/macos-27.3-native-popups-2026-12-15.md).
+
+## Known limits
+
+- **AirDrop:** only completed files received in Downloads. Requests and progress still use Apple's windows.
+- **Clock:** some controls need Clock in English. If several timers finish together, only the first uses Dynamite.
+- **AirPods:** which battery values are available depends on the model and firmware.
+- **External displays:** brightness works with supported displays and compatible MonitorControl profiles. Other displays keep their normal handling.
+- **Internet status:** if your network blocks ping, Dynamite can show offline although the internet works. Choose another address in that case.
+- **Settings:** the toolbar can briefly show an extra button while the sidebar opens.
+- **Older macOS:** versions 14 to 26 are supported by the build but have not been tested.
+
+When you [report a problem](https://github.com/the-shoemaker/Dynamite/issues), please include your macOS version, Mac model, displays and the steps to repeat it. Remove private file names from screenshots.
 
 ## Resource use
 
-Dynamite is designed for low idle overhead. It uses native windows and event-driven observers where possible, with no web runtime. Animations and active integrations still consume CPU. Earlier local measurements are documented in [performance notes](docs/performance-2026-09-20.md); they are not a battery-life guarantee or a measurement of every Mac and workload.
+Dynamite waits for system events and does almost nothing in between. A development build of 1.0.11 used 38 seconds of CPU time in almost 11 hours on the development Mac, about 0.1% of one core, with 30 MB of memory. Your numbers depend on your Mac and the activities you use.
 
-Version 0.1.1 fixed a microphone observer loop. Version 0.1.2 fixes a separate output-volume callback loop, coalesces repeated device notifications, and cleans up stale observer work. See the [observer audit](docs/observer-audit-2026-09-22.md). Automated lifecycle and stress tests cover notification bursts and repeated device changes. Longer real-world operation and other Macs still need testing.
+Timers run only while you use the feature behind them: the internet check, a running Clock timer, a date and time schedule, and AirPods battery levels once a minute while a low-battery warning is on.
 
-Version 0.1.3 prevents completed AirDrop cards from returning after received files are renamed, copied, or updated. Late files in the same receipt update an open card without reopening a dismissed card. It also rebuilds the app icon with all standard and Retina sizes. See the [AirDrop and icon audit](docs/airdrop-icon-audit-2026-10-02.md).
+If something seems off, About has a [12-hour performance test](docs/performance-diagnostic.md) that stays on your Mac. Past investigations are in [docs](docs).
 
-Version 1.0.1 replaces the Wi-Fi watcher's CoreWLAN event subscriptions after a captured reconnect loop caused severe CPU use. Passive SystemConfiguration notifications preserve connection alerts without polling. See the [energy hotfix and verification](docs/wifi-energy-hotfix-2026-10-18.md).
+## Build from source
 
-About includes an optional [12-hour performance diagnostic](docs/performance-diagnostic.md). It records local CPU and memory counters and captures a bounded stack sample if sustained load occurs. Nothing is uploaded automatically.
-
-## Updates
-
-Release builds use Sparkle with an HTTPS feed and Ed25519-signed update archives. Check for Updates is in About; automatic checks are optional. The public verification key is included in the app, while the signing key stays in the maintainer's Keychain. Apple code signing and Sparkle update signing are separate.
-
-The existing update feed and Sparkle verification key are preserved. Its latest release points to the Developer ID signed, notarized ZIP, so existing installations can receive 1.0.10 through Check for Updates. Homebrew installs the same notarized archive; `brew upgrade --cask the-shoemaker/tap/dynamite` also updates it.
-
-Download, verification, installation, cancellation and relaunch have been tested on the development Mac with an earlier development copy upgrading to the published 0.1.4 build. A complete upgrade on a second Mac still needs testing. Manual downloads remain available in Releases.
-
-## Build and test
-
-Use macOS with Xcode or compatible Command Line Tools installed.
+You need macOS with Xcode or its Command Line Tools.
 
 ```sh
-./scripts/test.sh
-./scripts/build.sh
+./scripts/test.sh                 # run all checks
+./scripts/build.sh                # build and install in /Applications
+./scripts/build.sh --no-install   # build only
 ```
 
-The build script installs Dynamite in `/Applications/Dynamite.app` and keeps a packaged copy in `build/Dynamite.app`. Use `./scripts/build.sh --no-install` to build only. Local builds without release configuration do not contact an update feed. `scripts/setup-signing.sh` can create a stable local development identity so rebuilding is less disruptive to Accessibility permissions. Never publish its private keychain or password.
+Local builds don't contact the update feed. `scripts/setup-signing.sh` creates a local signing identity, so that macOS keeps your permissions between builds. `scripts/clean-build.sh` frees up build caches.
 
-For distribution, use `scripts/release.sh` with an existing Developer ID Application identity and a notarization profile. It signs Sparkle's nested helpers with hardened runtime, notarizes and staples the app, verifies the published archive, updates the Homebrew cask, and publishes the signed stable feed. `--dry-run` prepares and verifies artifacts without publishing. `DYNOMITE_BUILD_CACHE` and `DYNOMITE_RELEASE_DIR` place build intermediates and retained release artifacts outside the checkout.
-
-Builds and tests share one SDK module cache and skip source indexing. The packaged executable has debug records and local symbols stripped; the SwiftPM executable keeps them for debugging. Run `./scripts/clean-build.sh` to reclaim compiler caches and intermediates while keeping downloaded dependencies and the packaged app. The next build will take longer.
-
-The showcase images use the actual SwiftUI views with inert sample providers. Regenerate them with `./scripts/render-showcase.sh`; this does not start integrations or change the installed app.
-
-See [release instructions](docs/releases.md), [architecture](docs/architecture.md) and [platform support](docs/platform-support.md) for details.
-
-The [1.0 release audit](docs/1.0-release-audit-2026-10-17.md) records the fixes, verification, and remaining hardware and compatibility checks.
+More: [architecture](docs/architecture.md), [platform support](docs/platform-support.md), [making a release](docs/releases.md). The images above are rendered from the app's real views with sample data by `scripts/render-showcase.sh`.
 
 ## License
 
-Dynamite is released under the [WTFPL v2](LICENSE).
-
-Sparkle is a separate dependency under its own license, included in the app as `Sparkle-LICENSE.txt`. Third-party license obligations remain applicable to those components.
+Dynamite is released under the [WTFPL v2](LICENSE). It includes [Sparkle](https://sparkle-project.org) for updates, under Sparkle's own license, which ships inside the app as `Sparkle-LICENSE.txt`.

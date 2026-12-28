@@ -35,6 +35,11 @@ enum AirPodsBattery {
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
+            // system_profiler's own timeout is not a guarantee. A hung process
+            // would block every later case reading.
+            let limit = DispatchWorkItem { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10, execute: limit)
+            defer { limit.cancel() }
             let data = try output.fileHandleForReading.readToEnd() ?? Data()
             process.waitUntilExit()
             guard process.terminationStatus == 0 else { return nil }

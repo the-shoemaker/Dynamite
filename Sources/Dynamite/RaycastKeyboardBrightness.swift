@@ -88,7 +88,8 @@ final class RaycastKeyboardBrightness {
         changed = nil
         directoryWatch?.cancel(); directoryWatch = nil
         pending?.cancel(); pending = nil
-        timeout?.cancel(); timeout = nil
+        // The time limit stays armed: it ends a helper that ignores termination.
+        timeout = nil
         if let process, process.isRunning { process.terminate() }
         needsRead = false
         previous = nil
@@ -143,7 +144,12 @@ final class RaycastKeyboardBrightness {
         catch { return }
         process = command
         let limit = DispatchWorkItem { [weak command] in
-            if let command, command.isRunning { command.terminate() }
+            guard let command, command.isRunning else { return }
+            command.terminate()
+            // A helper that ignores termination would block every later reading.
+            queue.asyncAfter(deadline: .now() + 1) { [weak command] in
+                if let command, command.isRunning { kill(command.processIdentifier, SIGKILL) }
+            }
         }
         timeout = limit
         queue.asyncAfter(deadline: .now() + .milliseconds(750), execute: limit)

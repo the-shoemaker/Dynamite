@@ -15,6 +15,7 @@ final class MediaKeyMonitor: ObservableObject {
     private var brightnessEnabled = true
     private var keyboardBrightnessEnabled = true
     private var pending = 0
+    private var restarts = MediaKeyRestartLimit()
     private var consumed = Set<Int>()
     private struct DeferredPress {
         let event: CGEvent
@@ -68,9 +69,10 @@ final class MediaKeyMonitor: ObservableObject {
     }
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // Fail open. Do not repeatedly re-enable a hook the OS found unresponsive.
+            // Fail open, so keys keep working natively. A busy Mac can cause this
+            // once, so reconnect after a pause, but only a few times an hour.
             lock.lock(); consumed.removeAll(); lock.unlock()
-            DispatchQueue.main.async { [weak self] in self?.stop() }
+            DispatchQueue.main.async { [weak self] in self?.recover() }
             return Unmanaged.passUnretained(event)
         }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.replayTag,
@@ -110,6 +112,18 @@ final class MediaKeyMonitor: ObservableObject {
             handle(press.key, fine) { [weak self] success in self?.finish(token, original, success: success) }
         }
         return nil
+    }
+    private func recover() {
+        guard tap != nil else { return }
+        stop()
+        guard restarts.allow(at: ProcessInfo.processInfo.systemUptime) else { return }
+        lock.lock(); let token = generation; lock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self else { return }
+            // Stopping or starting in the meantime (settings, sleep) wins.
+            self.lock.lock(); let current = token == self.generation; self.lock.unlock()
+            if current { self.start() }
+        }
     }
     private func finish(_ token: Int, _ event: CGEvent, success: Bool) {
         lock.lock()

@@ -95,6 +95,9 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         reads.async { [weak self] in self?.outputGeneration = nil; self?.lastOutputDevice = nil }
         lastAnnouncement = nil
         lowBatteryWatch.reset()
+        // A read that is still running belongs to the old generation and never
+        // reports back, so it must not block warnings after the next start.
+        lowBatteryReadPending = false
         updateLowBatteryPolling()
         pendingCaseReports.removeAll()
         generation = UUID()
@@ -319,6 +322,9 @@ final class BluetoothMonitor: NSObject, ObservableObject {
     }
     private func checkLowBattery() {
         guard running, airPodsEnabled, lowBatteryWarnings, !lowBatteryReadPending else { return }
+        // Without a disconnect listener nothing would ever end the polling.
+        for id in lowBatteryWatch.devices where disconnects[id] == nil { lowBatteryWatch.forget(id) }
+        guard !lowBatteryWatch.isEmpty else { updateLowBatteryPolling(); return }
         lowBatteryReadPending = true
         let token = generation
         let watched = Set(lowBatteryWatch.devices)

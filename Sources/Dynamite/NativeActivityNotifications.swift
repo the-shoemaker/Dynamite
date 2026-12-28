@@ -32,6 +32,9 @@ final class NativeActivityNotifications: ObservableObject {
     private let airPodsBanner = NativeSystemBanner(identifier: "smart-routing-system-banner")
     private let focusBanner = NativeSystemBanner(identifier: "focus-system-banner", watchCreation: true)
     private let volumeBanner = NativeSystemBanner(identifier: "volume-system-banner", requiresPassiveContent: false, watchCreation: true)
+    // Only hidden right after Dynamite shows its own warning, and never when the
+    // native popup offers a button (such as turning on Low Power Mode).
+    private let lowBatteryBanner = NativeSystemBanner(identifier: "low-battery-system-banner")
     private var menuFeatures = Set<Feature>() // Main-thread readiness/configuration.
     private var focusReadable = false
     private var volumeReadable = false
@@ -50,7 +53,8 @@ final class NativeActivityNotifications: ObservableObject {
         focusBanner.configure(enabled: features.contains(.focus) && focusReadable)
         volumeBanner.onStatus = { [weak self] in self?.volumeStatus = $0 }
         volumeBanner.configure(enabled: features.contains(.volume) && volumeReadable)
-        let features = features.subtracting([.airPods, .focus, .volume])
+        lowBatteryBanner.configure(enabled: features.contains(.lowBattery))
+        let features = features.subtracting([.airPods, .focus, .volume, .lowBattery])
         let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier
         if workspaceObserver == nil {
             workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification,
@@ -93,6 +97,7 @@ final class NativeActivityNotifications: ObservableObject {
         receiptGeneration = UUID()
     }
     func airPodsConnected() { airPodsBanner.connected() }
+    func lowBatteryShown() { lowBatteryBanner.connected() }
     func focusChanged() { focusBanner.connected() }
     func volumeChanged() { volumeBanner.connected() }
     func focusAvailability(_ available: Bool) {
@@ -138,6 +143,7 @@ final class NativeActivityNotifications: ObservableObject {
         airPodsBanner.stop()
         focusBanner.stop()
         volumeBanner.stop()
+        lowBatteryBanner.stop()
         if let workspaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver) }
         workspaceObserver = nil
         // Termination must restore native windows before the process exits.

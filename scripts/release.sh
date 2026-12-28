@@ -64,7 +64,7 @@ xcrun stapler staple "$APP"
 DOWNLOAD_PREFIX="https://github.com/$DYNOMITE_GITHUB_REPO/releases/download/v$VERSION/"
 scripts/prepare-update.sh "$APP" "$DIST" "$DOWNLOAD_PREFIX"
 ZIP="$DIST/Dynamite-$BUILD.zip"
-python3 scripts/merge-appcast.py "$ROOT/appcast.xml" "$DIST/appcast.xml" "$VERSION" "$BUILD" "${DOWNLOAD_PREFIX}Dynamite-$BUILD.zip"
+python3 scripts/merge-appcast.py "$ROOT/appcast.xml" "$DIST/appcast.xml" "$VERSION" "$BUILD" "${DOWNLOAD_PREFIX}Dynamite-$BUILD.zip" "release-notes/$VERSION.md"
 "$SPARKLE_BIN/sign_update" --account dynamite-updates "$DIST/appcast.xml"
 "$SPARKLE_BIN/sign_update" --account dynamite-updates --verify "$DIST/appcast.xml"
 ARCHIVE_SIGNATURE="$(python3 - "$ZIP" "$DIST/appcast.xml" "$VERSION" "$BUILD" \

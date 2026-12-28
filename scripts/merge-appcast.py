@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Merge a prepared release into the existing feed; signing is a separate step."""
 import copy
+import html
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -9,7 +10,15 @@ SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", SPARKLE)
 
 
-def merge(existing_path, prepared_path, version, build, download_url):
+def notes_html(markdown):
+    """Release notes are a plain list of "- " points; show them in the update window."""
+    points = [line[2:].strip() for line in markdown.splitlines() if line.startswith("- ")]
+    if not points:
+        raise ValueError("Release notes need at least one \"- \" point")
+    return "<ul>" + "".join(f"<li>{html.escape(point, quote=False)}</li>" for point in points) + "</ul>"
+
+
+def merge(existing_path, prepared_path, version, build, download_url, notes_path):
     existing = ET.parse(existing_path)
     prepared = ET.parse(prepared_path)
     channel = existing.find("channel")
@@ -38,9 +47,8 @@ def merge(existing_path, prepared_path, version, build, download_url):
     if description is None:
         description = ET.SubElement(new_item, "description")
     description.text = (
-        "<p>Developer ID signed, Apple-notarized release with a stapled ticket. "
-        "Also available through the-shoemaker/tap/dynamite on Homebrew.</p>"
-        "<p>When upgrading from an older locally signed build, macOS may ask you to "
+        notes_html(Path(notes_path).read_text(encoding="utf-8")) +
+        "<p>When upgrading from a version before 1.0.9, macOS may ask you to "
         "grant Accessibility and other permissions again. Settings are preserved.</p>"
     )
     first_item = channel.find("item")
@@ -51,8 +59,8 @@ def merge(existing_path, prepared_path, version, build, download_url):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
-        sys.exit("Usage: merge-appcast.py existing.xml prepared.xml version build download-url")
+    if len(sys.argv) != 7:
+        sys.exit("Usage: merge-appcast.py existing.xml prepared.xml version build download-url notes.md")
     try:
         merge(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:])
     except (ValueError, ET.ParseError) as error:

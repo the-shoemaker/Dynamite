@@ -27,6 +27,19 @@ When changing the icon, run `scripts/render-icon.sh` and commit the generated `R
 
 The GitHub release targets the full source commit SHA and includes `Dynamite-<build>.zip`, `appcast.xml` and `SHA256SUMS.txt`. Apple Silicon requirements are included in the signed feed. The raw `main` branch appcast remains the stable feed URL. Do not rename or replace an archive after signing it, and re-sign the feed after any edit.
 
+## Release without a Developer ID certificate on this Mac
+
+`release.sh` needs the certificate on the Mac it runs on. When another Mac signs, the `apple-release` skill builds the pushed tag there:
+
+```sh
+apple-release notarize --repo the-shoemaker/Dynamite --ref v1.0.11 --out dist --app out/Dynamite.app --build '
+  source scripts/release-config.sh
+  DYNOMITE_BUILD_CACHE="$PWD/out-cache" DYNOMITE_BUILD_OUTPUT="$PWD/out" scripts/build.sh --no-install
+  codesign --force --sign - out/Dynamite.app'
+```
+
+The last line drops the local-only library-validation entitlement; the public app must not have it. Continue here with the stapled app: `prepare-update.sh`, `merge-appcast.py` with the release notes, `sign_update` on the feed, the GitHub release with `Dynamite-<build>.zip`, `appcast.xml` and `SHA256SUMS.txt`, the Homebrew cask, and last the feed on `main`.
+
 ## Signing keys
 
 The Ed25519 private update key stays in the maintainer's Keychain under account `dynamite-updates`. Only the public key belongs in source control. Keep a secure backup outside the repository. Do not paste a private key into a command line, issue, build log or chat.
@@ -50,9 +63,3 @@ The first public beta is the starting point for future updates. Before shipping 
 For a notarized release, sign with Developer ID Application and the required hardened-runtime configuration, submit with `notarytool`, staple the accepted ticket, and assess with Gatekeeper before archiving. Revalidate private integrations under that configuration.
 
 References: [Sparkle publishing](https://sparkle-project.org/documentation/publishing/), [Apple Developer ID](https://developer.apple.com/developer-id/), [Apple Open Anyway instructions](https://support.apple.com/102445).
-
-## Unreleased 0.1.5 build 8 candidate verification
-
-The 99 Swift tests, six updater configuration tests, native lifecycle checks, and settings persistence checks passed. The final signed app's routing check verified that Caps Lock replaces offline in the primary panel, offline returns after expiry, and a lower timer keeps its window. The isolated Clock mirror check verified that closed Clock controls produce no timer menu actions and menu actions do not reopen Clock or edit its mirror.
-
-The archive was extracted and its code signature verified. The designated app-signing requirement, update public key and feed URL match build 7. The archive and merged feed passed Sparkle signature verification. The updater implementation is unchanged from the actual cancellation, install and relaunch verification recorded for 0.1.4; that interactive upgrade was not repeated for this release. Fresh-Mac Gatekeeper testing remains outstanding for this unnotarized beta.

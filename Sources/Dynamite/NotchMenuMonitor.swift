@@ -18,6 +18,13 @@ final class NotchMenuMonitor {
         let mask = CGEventMask((1 << CGEventType.rightMouseUp.rawValue) | (1 << CGEventType.rightMouseDown.rawValue) | (1 << CGEventType.leftMouseDown.rawValue))
         if let newTap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap,
             options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, context in
+                if type == .tapDisabledByTimeout, let context {
+                    // The Mac was too busy to answer in time. This tap only
+                    // listens, so resuming it can never hold up a click.
+                    let monitor = Unmanaged<NotchMenuMonitor>.fromOpaque(context).takeUnretainedValue()
+                    if let tap = monitor.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+                    return Unmanaged.passUnretained(event)
+                }
                 guard [.rightMouseUp, .rightMouseDown, .leftMouseDown].contains(type), let context else { return Unmanaged.passUnretained(event) }
                 let monitor = Unmanaged<NotchMenuMonitor>.fromOpaque(context).takeUnretainedValue()
                 let location = event.location

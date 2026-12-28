@@ -182,7 +182,10 @@ final class AppModel: ObservableObject {
             if self.batteryPercent != snapshot.percent { self.batteryPercent = snapshot.percent }
             let activities = self.transitions.consume(snapshot, preferences: self.settings.preferences)
             // A target/low warning takes precedence over a simultaneous connection message.
-            if let activity = activities.last { self.show(activity) }
+            if let activity = activities.last {
+                self.show(activity)
+                if activity.feature == .lowBattery { self.nativeNotifications.lowBatteryShown() }
+            }
         }
         settings.$preferences.map { ActivityAppearance($0) }.removeDuplicates()
             .sink { [weak self] in
@@ -316,7 +319,7 @@ final class AppModel: ObservableObject {
         }
         if !sleeping && !preferences.paused && preferences.preference(for: .microphoneMute).enabled { microphone.start() }
         else { microphone.stop() }
-        nativeNotifications.configure(Set([Feature.clockTimer, .airDrop, .airPods, .focus, .volume].filter {
+        nativeNotifications.configure(Set([Feature.clockTimer, .airDrop, .airPods, .focus, .volume, .lowBattery].filter {
             !sleeping && !preferences.paused && preferences.preference(for: $0).enabled
         }))
         let watchVolume = !sleeping && !preferences.paused && preferences.preference(for: .volume).enabled
