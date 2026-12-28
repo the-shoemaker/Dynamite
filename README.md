@@ -4,7 +4,7 @@
 
 **Dynamite shows volume, brightness, battery, Focus and other status changes in your Mac's notch.** On displays without a notch, it uses a small floating pill.
 
-[**Download 1.2.0**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
+[**Download 1.2.1**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
 Free and open source · Apple Silicon · macOS 14 or later, tested on macOS 27 · Signed and notarized by Apple
 
@@ -47,7 +47,7 @@ Use the Homebrew command above, or install it yourself:
 2. Move **Dynamite.app** to **Applications** before you open it.
 3. Open it and follow the short setup. You can change permissions later in Settings → Integrations, and see the setup again from Settings → General.
 
-**Updates:** choose Check Now in About, or turn on automatic checks and installation there. `brew upgrade --cask the-shoemaker/tap/dynamite` works too.
+**Updates:** the setup asks once whether Dynamite may look for new versions by itself. You can change that in About, or choose Check Now there. `brew upgrade --cask the-shoemaker/tap/dynamite` works too.
 
 Coming from 1.0.8 or older? macOS may ask for Accessibility and other permissions once more because the app's signature changed in 1.0.9. Your settings are kept.
 
@@ -66,7 +66,7 @@ Dynamite has no account, analytics or tracking. It never records microphone audi
 
 It uses the network for three things:
 - **Internet status:** while the offline or online activity is on, it pings `9.9.9.9` (Quad9). You can enter another address in Settings.
-- **Updates:** it asks GitHub for new versions when you check, or automatically if you turn that on.
+- **Updates:** it asks GitHub for new versions when you check, or once a day if you allow that in the setup or in About.
 - **Notices:** only with automatic checks on, it looks for a small file with important notices on nsbmedia.ch when you open the settings or the menu, once a day at most. The server sees your IP address and the name of the file.
 
 ## Native popups

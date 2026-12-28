@@ -105,10 +105,6 @@
 /* General */
 "General" = "Allgemein";
 "Startup and windows" = "Start und Fenster";
-"Open at login" = "Bei der Anmeldung öffnen";
-"Open Login Items" = "Anmeldeobjekte öffnen";
-"Approve Dynamite in System Settings → General → Login Items." = "Erlaube Dynamite in den Systemeinstellungen unter «Allgemein» → «Anmeldeobjekte».";
-"Couldn’t change login settings: %@" = "Das liess sich nicht ändern: %@";
 "Show in menu bar" = "In der Menüleiste zeigen";
 "Keep settings on top" = "Einstellungen immer im Vordergrund";
 "Show Welcome Again" = "Willkommen nochmals zeigen";
@@ -214,14 +210,8 @@
 "No shortcuts yet" = "Noch keine Kurzbefehle";
 "Another shortcut" = "Weiterer Kurzbefehl";
 "Add shortcut" = "Kurzbefehl hinzufügen";
-"Press shortcut" = "Tasten drücken";
-"Cancel" = "Abbrechen";
 "%@ shortcut" = "Kurzbefehl für %@";
-"Change %@ shortcut" = "Kurzbefehl für %@ ändern";
-"Remove shortcut" = "Kurzbefehl entfernen";
-"Remove %@ shortcut" = "Kurzbefehl für %@ entfernen";
 "Activity turned off" = "Aktivität ausgeschaltet";
-"Shortcut unavailable" = "Kurzbefehl nicht verfügbar";
 "Already assigned to %@." = "Gehört schon zu %@.";
 "That shortcut is in use. Try another." = "Dieser Kurzbefehl ist schon vergeben. Nimm einen anderen.";
 "Use a key with Command, Control, or Option." = "Nimm eine Taste zusammen mit Befehl, Control oder Option.";
@@ -233,15 +223,6 @@
 "Integrations" = "Integrationen";
 "Permissions" = "Rechte";
 "Accessibility" = "Bedienungshilfen";
-"Volume and brightness keys, Caps Lock, and timer controls." = "Für Lautstärke- und Helligkeitstasten, Feststelltaste und Timer.";
-"Full Disk Access" = "Festplattenvollzugriff";
-"For Focus changes. macOS grants broader file access." = "Für den Fokus. macOS erlaubt damit auch den Zugriff auf andere Dateien.";
-"Downloads folder" = "Ordner «Downloads»";
-"For received AirDrop files and their Open actions." = "Um Dateien von AirDrop zu zeigen und zu öffnen.";
-"Allowed" = "Erlaubt";
-"Needs access" = "Nicht erlaubt";
-"Not checked" = "Nicht geprüft";
-"Open…" = "Öffnen …";
 "Connected devices" = "Verbundene Geräte";
 "No connected Bluetooth devices" = "Keine Bluetooth-Geräte verbunden";
 "Dynamite is paused" = "Dynamite ist pausiert";

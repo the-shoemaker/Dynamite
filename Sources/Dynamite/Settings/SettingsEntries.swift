@@ -15,7 +15,7 @@ enum SettingsEntries {
     /// Everything there is on this Mac right now, in the order of the pages.
     @PartEntries static func all(features: [Feature], shortcuts: [Feature], raycastHelper: Bool) -> [PartEntry] {
         PartEntry("General", page: "general", also: "app settings, preferences, options, Allgemein, Einstellungen, Optionen")
-        PartEntry("Open at login", page: "general", also: "start at login, autostart, launch at startup, start automatically, login items, Anmeldung, automatisch starten, Anmeldeobjekte", spot: "login")
+        PartEntry(.ready(partSay("Open at Login", "Beim Anmelden öffnen")), page: "general", also: "start at login, autostart, launch at startup, start automatically, login items, Anmeldung, automatisch starten, Anmeldeobjekte", spot: "login")
         PartEntry("Show in menu bar", page: "general", also: "menu bar icon, status icon, hide icon, tray, Menüleiste, Symbol ausblenden", spot: "menubar")
         PartEntry("Keep settings on top", page: "general", also: "floating window, always on top, in front, Vordergrund, immer oben, Fenster", spot: "ontop")
         PartEntry("Show Welcome Again", page: "general", also: "setup assistant, first start, permissions, introduction, onboarding, Willkommen, Einrichtung, Assistent, Rechte", spot: "welcome")
@@ -34,9 +34,9 @@ enum SettingsEntries {
         }
 
         PartEntry("Integrations", page: "integrations", also: "permissions, privacy, access, connections, status, Integrationen, Rechte, Zugriff, Verbindungen")
-        PartEntry("Accessibility", page: "integrations", section: "Permissions", also: "permission, allow, access, keyboard, volume keys, Bedienungshilfen, Recht, erlauben, Zugriff, Tastatur", spot: "accessibility")
-        PartEntry("Full Disk Access", page: "integrations", section: "Permissions", also: "permission, allow, access, focus, Festplattenvollzugriff, Recht, erlauben, Zugriff, Fokus", spot: "fulldisk")
-        PartEntry("Downloads folder", page: "integrations", section: "Permissions", also: "permission, allow, access, airdrop, files, Ordner Downloads, Recht, erlauben, Zugriff, Dateien", spot: "downloads")
+        PartEntry("Accessibility", page: "integrations", section: "Permissions", also: "permission, allow, access, keyboard, volume keys, Bedienungshilfen, Recht, erlauben, Zugriff, Tastatur", spot: "permission accessibility")
+        PartEntry("Focus", page: "integrations", section: "Permissions", also: "full disk access, permission, allow, access, Festplattenvollzugriff, Recht, erlauben, Zugriff, Fokus", spot: "permission focus")
+        PartEntry("AirDrop", page: "integrations", section: "Permissions", also: "downloads folder, permission, allow, access, files, Ordner Downloads, Recht, erlauben, Zugriff, Dateien", spot: "permission downloads")
         PartEntry("Connected devices", page: "integrations", also: "bluetooth, headphones, airpods, keyboard, mouse, verbundene Geräte, Kopfhörer, Tastatur, Maus", spot: "devices")
         PartEntry("Wi-Fi", page: "integrations", section: "Current state", also: "wlan, wireless, network status, Netzwerk", spot: "state/wifi")
         PartEntry("Internet", page: "integrations", section: "Current state", also: "online, offline, connection status, network, Verbindung, Netzwerk", spot: "state/internet")

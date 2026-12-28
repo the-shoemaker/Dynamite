@@ -3,21 +3,13 @@ import SwiftUI
 
 struct GeneralPage: View {
     @ObservedObject var settings: SettingsStore
-    @ObservedObject var loginItem: LoginItemController
     let diagnostic: PerformanceDiagnostic
     let showWelcome: () -> Void
 
     var body: some View {
         PartPage("General") {
             PartCard("Startup and windows") {
-                Toggle("Open at login", isOn: Binding(get: { loginItem.enabled }, set: { loginItem.setEnabled($0) })).partSpot("login")
-                if let message = loginItem.message {
-                    HStack(spacing: 12) {
-                        Text(message).font(.partSmall).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button("Open Login Items") { loginItem.openSettings() }
-                    }
-                }
+                PartLogin()
                 Toggle("Show in menu bar", isOn: $settings.preferences.showMenuBarIcon).partSpot("menubar")
                 Toggle("Keep settings on top", isOn: $settings.preferences.keepSettingsOnTop).partSpot("ontop")
                 PartLink(String(localized: "Show Welcome Again")) { showWelcome() }.partSpot("welcome")

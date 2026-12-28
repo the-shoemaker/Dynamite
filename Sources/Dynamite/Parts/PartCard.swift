@@ -18,14 +18,17 @@ import SwiftUI
 /// Rows on a card with fine lines between them. The title stands above it, a note below.
 struct PartCard<Rows: View>: View {
     private let title: String?, note: String?, icons: Bool, rows: Rows
+    /// Symbols grow with the text on an iPhone, and the lines move along.
+    @ScaledMetric(relativeTo: .body) private var icon = PartStyle.icon
 
     /// `icons`: the rows start with a symbol, so the lines start at the text. Either every row of a card has one or none.
     init(_ title: LocalizedStringResource? = nil, note: LocalizedStringResource? = nil, icons: Bool = false, @ViewBuilder rows: () -> Rows) {
         self.title = title?.text; self.note = note?.text; self.icons = icons; self.rows = rows()
     }
+    /// For texts that are translated already. Generic like Apple's own, or the compiler takes it for "Text" in quotes too and nothing is translated.
     @_disfavoredOverload
-    init(_ title: String?, note: String? = nil, icons: Bool = false, @ViewBuilder rows: () -> Rows) {
-        self.title = title; self.note = note; self.icons = icons; self.rows = rows()
+    init<S: StringProtocol>(_ title: S?, note: S? = nil, icons: Bool = false, @ViewBuilder rows: () -> Rows) {
+        self.title = title.map { String($0) }; self.note = note.map { String($0) }; self.icons = icons; self.rows = rows()
     }
 
     var body: some View {
@@ -33,7 +36,7 @@ struct PartCard<Rows: View>: View {
             if let title { Text(title).font(.headline).padding(.horizontal, PartStyle.inset).accessibilityAddTraits(.isHeader) }
             PartEach(rows) { row, isFirst in
                 VStack(spacing: 0) {
-                    if !isFirst { Divider().padding(.leading, PartStyle.inset + (icons ? PartStyle.icon + 12 : 0)).padding(.trailing, PartStyle.inset) }
+                    if !isFirst { Divider().padding(.leading, PartStyle.inset + (icons ? icon + 12 : 0)).padding(.trailing, PartStyle.inset) }
                     row.padding(.horizontal, PartStyle.inset).padding(.vertical, 7)
                         .frame(maxWidth: .infinity, minHeight: PartStyle.rowHeight, alignment: .leading)
                 }
@@ -116,26 +119,30 @@ private struct PartEachText<Label: View>: View {
 
 /// A row's name on the left and what belongs to it on the right. If both don't fit, the name wraps first, but keeps room for a whole word.
 /// Only then does the right side get narrower. An HStack would squeeze a button to "S…" or break the name inside a word.
+/// If the right side can't get narrower, for example a menu in very large text, it goes below the name.
 struct PartRow: Layout {
     private let gap: CGFloat = 12, leastName: CGFloat = 120
-    private func widths(_ subviews: Subviews, in width: CGFloat?) -> (name: CGFloat, end: CGFloat) {
+    private func widths(_ subviews: Subviews, in width: CGFloat?) -> (name: CGFloat, end: CGFloat, isBelow: Bool) {
         let name = subviews[0].sizeThatFits(.unspecified).width, end = subviews[1].sizeThatFits(.unspecified).width
-        guard let width, width.isFinite else { return (name, end) }
+        guard let width, width.isFinite else { return (name, end, false) }
         let room = max(width - gap - min(name, leastName), 0)
-        let real = min(end <= room ? end : subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)).width, width)
-        return (max(width - gap - real, 0), real)
+        let real = end <= room ? end : subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)).width
+        if real > room + 1 { return (width, min(real, width), true) }
+        return (max(width - gap - real, 0), real, false)
+    }
+    private func heights(_ subviews: Subviews, _ w: (name: CGFloat, end: CGFloat, isBelow: Bool)) -> (name: CGFloat, end: CGFloat) {
+        (subviews[0].sizeThatFits(ProposedViewSize(width: w.name, height: nil)).height, subviews[1].sizeThatFits(ProposedViewSize(width: w.end, height: nil)).height)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.count == 2 else { return .zero }
-        let w = widths(subviews, in: proposal.width)
-        let heights = [w.name, w.end].enumerated().map { subviews[$0.offset].sizeThatFits(ProposedViewSize(width: $0.element, height: nil)).height }
-        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? w.name + gap + w.end, height: heights.max() ?? 0)
+        let w = widths(subviews, in: proposal.width), h = heights(subviews, w)
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? w.name + gap + w.end, height: w.isBelow ? h.name + 6 + h.end : max(h.name, h.end))
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
-        let w = widths(subviews, in: bounds.width)
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: w.name, height: nil))
-        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(width: w.end, height: nil))
+        let w = widths(subviews, in: bounds.width), name = ProposedViewSize(width: w.name, height: nil), end = ProposedViewSize(width: w.end, height: nil)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: w.isBelow ? bounds.minY : bounds.midY), anchor: w.isBelow ? .topLeading : .leading, proposal: name)
+        subviews[1].place(at: w.isBelow ? CGPoint(x: bounds.minX, y: bounds.maxY) : CGPoint(x: bounds.maxX, y: bounds.midY), anchor: w.isBelow ? .bottomLeading : .trailing, proposal: end)
     }
 }
 
@@ -153,27 +160,56 @@ struct PartToggleStyle: ToggleStyle {
 }
 
 struct PartContentStyle: LabeledContentStyle {
-    func makeBody(configuration c: Configuration) -> some View {
-        PartRow {
-            PartRowText { c.label }
-            HStack(spacing: 8) { c.content }.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-        }
-        .accessibilityElement(children: .combine)
+    func makeBody(configuration c: Configuration) -> some View { PartContentRow(row: c) }
+}
+private struct PartContentRow: View {
+    let row: LabeledContentStyleConfiguration
+    @Namespace private var pair
+    @Environment(\.dynamicTypeSize) private var typeSize
+    // Never combined into one: VoiceOver could then no longer type in a field, and a second button wouldn't exist for it.
+    private var name: some View { PartRowText { row.label }.accessibilityElement(children: .combine).accessibilityLabeledPair(role: .label, id: 0, in: pair) }
+    private var end: some View {
+        HStack(spacing: 8) { row.content }
+        #if os(iOS)
+            .buttonStyle(PartTextButtonStyle())
+        #endif
+            .foregroundStyle(.secondary).accessibilityLabeledPair(role: .content, id: 0, in: pair)
+    }
+    var body: some View {
+        // Side by side, very large text would break inside its words.
+        if typeSize.isAccessibilitySize { VStack(alignment: .leading, spacing: 4) { name; end } }
+        else { PartRow { name; end.multilineTextAlignment(.trailing) } }
     }
 }
+
+#if os(iOS)
+/// A button at the end of a row on an iPhone. Without this it takes on the grey of a value and doesn't look like a button.
+struct PartTextButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.foregroundStyle(!isEnabled ? AnyShapeStyle(.tertiary) : c.role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
+            .opacity(c.isPressed ? 0.4 : 1).frame(minHeight: 32).contentShape(.rect)
+    }
+}
+#endif
 
 /// Symbols of all rows in one column, however wide each one is.
 struct PartLabelStyle: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        HStack(spacing: 12) { c.icon.font(PartIcon.font).frame(width: PartStyle.icon).accessibilityHidden(true); c.title }
+        HStack(spacing: 12) { PartSymbol { c.icon }; c.title }
     }
 }
-private enum PartIcon {
+/// The symbol in front of a row, always in a column of the same width.
+struct PartSymbol<Icon: View>: View {
+    @ViewBuilder var icon: Icon
+    @ScaledMetric(relativeTo: .body) private var width = PartStyle.icon
     #if os(macOS)
-    static let font = Font.system(size: 15)
+    private let font = Font.system(size: 15)
     #else
-    static let font = Font.body
+    private let font = Font.body
     #endif
+    init(@ViewBuilder icon: () -> Icon) { self.icon = icon() }
+    var body: some View { icon.font(font).frame(width: width).accessibilityHidden(true) }
 }
 
 /// A choice as a menu. With `segmented`, all options side by side where there is room for them, otherwise the menu as well.
@@ -183,14 +219,21 @@ struct PartPicker<Value: Hashable, Options: View>: View {
         self.title = title.text; self.note = note?.text; self.segmented = segmented; self.selection = selection; self.options = options()
     }
     @_disfavoredOverload
-    init(_ title: String, note: String? = nil, segmented: Bool = false, selection: Binding<Value>, @ViewBuilder options: () -> Options) {
-        self.title = title; self.note = note; self.segmented = segmented; self.selection = selection; self.options = options()
+    init<S: StringProtocol>(_ title: S, note: S? = nil, segmented: Bool = false, selection: Binding<Value>, @ViewBuilder options: () -> Options) {
+        self.title = String(title); self.note = note.map { String($0) }; self.segmented = segmented; self.selection = selection; self.options = options()
     }
     var body: some View {
         PartRow {
             PartRowText { Text(title); if let note { Text(note) } }.accessibilityHidden(true)
-            if segmented { ViewThatFits(in: .horizontal) { picker.pickerStyle(.segmented); picker.pickerStyle(.menu) } } else { picker }
+            if segmented { ViewThatFits(in: .horizontal) { picker.pickerStyle(.segmented); menu } } else { menu }
         }
+    }
+    private var menu: some View {
+        picker.pickerStyle(.menu)
+        #if os(iOS)
+            // Without the menu's own margin, its text ends where the switches and values above and below do, and starts where the name does when it's below it.
+            .padding(.horizontal, -12)
+        #endif
     }
     private var picker: some View {
         Picker(title, selection: selection) { options }.labelsHidden().fixedSize()
@@ -204,11 +247,11 @@ struct PartPicker<Value: Hashable, Options: View>: View {
 struct PartSlider: View {
     private let title: String, note: String?, value: Binding<Double>, range: ClosedRange<Double>, step: Double?, text: (Double) -> String
     init(_ title: LocalizedStringResource, note: LocalizedStringResource? = nil, value: Binding<Double>, in range: ClosedRange<Double>, step: Double? = nil, text: @escaping (Double) -> String) {
-        self.init(title.text, note: note?.text, value: value, in: range, step: step, text: text)
+        self.title = title.text; self.note = note?.text; self.value = value; self.range = range; self.step = step; self.text = text
     }
     @_disfavoredOverload
-    init(_ title: String, note: String? = nil, value: Binding<Double>, in range: ClosedRange<Double>, step: Double? = nil, text: @escaping (Double) -> String) {
-        self.title = title; self.note = note; self.value = value; self.range = range; self.step = step; self.text = text
+    init<S: StringProtocol>(_ title: S, note: S? = nil, value: Binding<Double>, in range: ClosedRange<Double>, step: Double? = nil, text: @escaping (Double) -> String) {
+        self.title = String(title); self.note = note.map { String($0) }; self.value = value; self.range = range; self.step = step; self.text = text
     }
     /// Rounded here and not by the slider, which would draw a mark for every step.
     private var rounded: Binding<Double> {
@@ -247,14 +290,15 @@ struct PartLink: View {
     private let title: String, symbol: String?, value: String?, goal: Goal
     @EnvironmentObject private var nav: PartNav
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private init(ready title: String, _ symbol: String?, _ value: String?, _ goal: Goal) { self.title = title; self.symbol = symbol; self.value = value; self.goal = goal }
     init(_ title: LocalizedStringResource, _ symbol: String? = nil, value: String? = nil, page: String) { self.init(ready: title.text, symbol, value, .page(page)) }
     init(_ title: LocalizedStringResource, _ symbol: String? = nil, url: URL) { self.init(ready: title.text, symbol, nil, .web(url)) }
     init(_ title: LocalizedStringResource, _ symbol: String? = nil, action: @escaping () -> Void) { self.init(ready: title.text, symbol, nil, .action(action)) }
-    @_disfavoredOverload init(_ title: String, _ symbol: String? = nil, value: String? = nil, page: String) { self.init(ready: title, symbol, value, .page(page)) }
-    @_disfavoredOverload init(_ title: String, _ symbol: String? = nil, url: URL) { self.init(ready: title, symbol, nil, .web(url)) }
-    @_disfavoredOverload init(_ title: String, _ symbol: String? = nil, action: @escaping () -> Void) { self.init(ready: title, symbol, nil, .action(action)) }
+    @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ symbol: String? = nil, value: String? = nil, page: String) { self.init(ready: String(title), symbol, value, .page(page)) }
+    @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ symbol: String? = nil, url: URL) { self.init(ready: String(title), symbol, nil, .web(url)) }
+    @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ symbol: String? = nil, action: @escaping () -> Void) { self.init(ready: String(title), symbol, nil, .action(action)) }
 
     var body: some View {
         Button {
@@ -265,9 +309,9 @@ struct PartLink: View {
             }
         } label: {
             HStack(spacing: 12) {
-                if let symbol { Label(title, systemImage: symbol) } else { Text(title) }
+                if let symbol { Label { name } icon: { Image(systemName: symbol) } } else { name }
                 Spacer(minLength: 0)
-                if let value { Text(value).foregroundStyle(.secondary) }
+                if let value, !typeSize.isAccessibilitySize { Text(value).foregroundStyle(.secondary) }
                 switch goal {
                 case .page: end("chevron.right")
                 case .web: end("arrow.up.right")
@@ -277,6 +321,11 @@ struct PartLink: View {
         }
         .buttonStyle(PartRowButtonStyle())
         .accessibilityAddTraits({ if case .web = goal { .isLink } else { [] } }())
+    }
+    /// With very large text the value goes below the name.
+    @ViewBuilder private var name: some View {
+        if let value, typeSize.isAccessibilitySize { VStack(alignment: .leading, spacing: 2) { Text(title); Text(value).foregroundStyle(.secondary) }.multilineTextAlignment(.leading) }
+        else { Text(title) }
     }
     private func end(_ symbol: String) -> some View { Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true) }
 }

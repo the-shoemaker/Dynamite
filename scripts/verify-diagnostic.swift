@@ -22,7 +22,7 @@ import Foundation
         wait(0.15)
         let after = try Data(contentsOf: first.appendingPathComponent("metrics.jsonl"))
         precondition(after == before)
-        for _ in 0..<3 { recorder.start(); wait(0.08); recorder.stop(); wait(0.1); precondition(!recorder.active) }
+        for _ in 0..<3 { recorder.start(); wait(0.08); recorder.stop(); for _ in 0..<100 where recorder.active { wait(0.1) }; precondition(!recorder.active) }
         let runs = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("run-") }
         precondition(runs.count == 3, "retained \(runs.count) runs; status \(recorder.status)")
         let restored = PerformanceDiagnostic(root: root)

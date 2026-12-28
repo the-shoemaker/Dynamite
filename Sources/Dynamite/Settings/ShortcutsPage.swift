@@ -50,36 +50,17 @@ struct ShortcutsPage: View {
                 Group {
                     if recording == feature, let error { Text(error).foregroundStyle(.red) }
                     else if !settings.preferences.preference(for: feature).enabled { Text("Activity turned off") }
-                    else if hotKeys.unavailable.contains(feature) { Text("Shortcut unavailable") }
                 }
                 .font(.partSmall).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if recording == feature {
-                Text("Press shortcut").foregroundStyle(.secondary)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-                    .background { ShortcutKeyCapture { record($0, for: feature) } }
-                Button("Cancel", action: stopRecording)
-            } else if let shortcut {
-                durationPicker(for: feature)
-                Button(shortcut.label) { begin(feature) }
-                    .font(.system(.callout, design: .monospaced))
-                    .accessibilityLabel("Change \(feature.title) shortcut")
-                    .accessibilityValue(shortcut.label)
-            }
-            if shortcut != nil {
-                Button {
-                    settings.preferences.activityShortcuts.removeValue(forKey: feature.rawValue)
-                    if recording == feature { stopRecording() }
-                } label: {
-                    Image(systemName: "minus.circle").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .help("Remove shortcut")
-                .accessibilityLabel("Remove \(feature.title) shortcut")
-            }
+            if recording != feature, shortcut != nil { durationPicker(for: feature) }
+            PartShortcut(shortcut?.label, isRecording: recording == feature, isTaken: hotKeys.unavailable.contains(feature),
+                         record: { begin(feature) }, stop: stopRecording,
+                         remove: { settings.preferences.activityShortcuts.removeValue(forKey: feature.rawValue) })
+                .background { if recording == feature { ShortcutKeyCapture { record($0, for: feature) } } }
+                .accessibilityElement(children: .contain).accessibilityLabel("\(feature.title) shortcut")
         }
     }
 

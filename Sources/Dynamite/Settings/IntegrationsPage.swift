@@ -1,31 +1,20 @@
-import ApplicationServices
 import IslandCore
 import SwiftUI
-
-// Property-wrapper spelling avoids the newer SDK's optional State macro plugin.
-private typealias ViewState<Value> = SwiftUI.State<Value>
 
 struct IntegrationsPage: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var settings: SettingsStore
     @ObservedObject private var bluetooth: BluetoothMonitor
     @ObservedObject private var focus: FocusMonitor
-    @ObservedObject private var airDrop: AirDropMonitor
-    @ViewState<Bool> private var accessibilityAllowed = AXIsProcessTrusted()
+    private let permissions: [AppPermission]
 
-    init(model: AppModel) {
-        self.model = model; settings = model.settings; bluetooth = model.bluetooth; focus = model.focus; airDrop = model.airDrop
+    init(model: AppModel, permissions: [AppPermission]) {
+        self.model = model; self.permissions = permissions; settings = model.settings; bluetooth = model.bluetooth; focus = model.focus
     }
 
     var body: some View {
         PartPage("Integrations") {
-            PartCard("Permissions") {
-                PermissionRow("Accessibility", "Volume and brightness keys, Caps Lock, and timer controls.", accessibilityAllowed ? .allowed : .needed) {
-                    if accessibilityAllowed { SystemPrivacy.open("Privacy_Accessibility") } else { model.mediaKeys.requestAccess() }
-                }.partSpot("accessibility")
-                PermissionRow("Full Disk Access", "For Focus changes. macOS grants broader file access.", focusAccess) { SystemPrivacy.open("Privacy_AllFiles") }.partSpot("fulldisk")
-                PermissionRow("Downloads folder", "For received AirDrop files and their Open actions.", downloadsAccess) { SystemPrivacy.open("Privacy_FilesAndFolders") }.partSpot("downloads")
-            }
+            PartPermissions("Permissions", permissions)
             PartCard("Connected devices", icons: !bluetooth.devices.isEmpty) {
                 if bluetooth.devices.isEmpty {
                     Text(settings.preferences.paused ? "Dynamite is paused" : "No connected Bluetooth devices").foregroundStyle(.secondary).partSpot("devices")
@@ -47,50 +36,26 @@ struct IntegrationsPage: View {
             }
             PartCard {
                 PartLink(String(localized: "Recheck permissions and connections")) {
-                    accessibilityAllowed = AXIsProcessTrusted()
                     bluetooth.refreshDevices()
                     model.refreshConnections()
                 }.partSpot("recheck")
             }
         }
-        .onAppear { accessibilityAllowed = AXIsProcessTrusted(); bluetooth.refreshDevices() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            accessibilityAllowed = AXIsProcessTrusted()
-        }
-    }
-    private var focusAccess: PermissionRow.State {
-        if focus.status == "Focus on" || focus.status == "Focus off" { return .allowed }
-        return focus.status == "Needs Full Disk Access" ? .needed : .unknown
-    }
-    private var downloadsAccess: PermissionRow.State {
-        if airDrop.status == "Watching AirDrop receipts" || airDrop.status == "AirDrop received" { return .allowed }
-        return airDrop.status.contains("Allow Downloads") ? .needed : .unknown
-    }
-}
-
-private struct PermissionRow: View {
-    enum State { case allowed, needed, unknown }
-    let title: LocalizedStringKey, detail: LocalizedStringKey, state: State, action: () -> Void
-    init(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ state: State, action: @escaping () -> Void) {
-        self.title = title; self.detail = detail; self.state = state; self.action = action
-    }
-    var body: some View {
-        HStack(spacing: 12) {
-            PartRowText { Text(title); Text(detail) }
-            Spacer(minLength: 0)
-            HStack(spacing: 5) {
-                Image(systemName: state == .allowed ? "checkmark.circle.fill" : "circle.dashed")
-                Text(state == .allowed ? "Allowed" : state == .needed ? "Needs access" : "Not checked")
-            }.font(.partSmall).foregroundStyle(state == .allowed ? Color.green : .secondary).fixedSize()
-            Button("Open…", action: action).controlSize(.small).fixedSize().accessibilityLabel(Text(title))
-        }.padding(.vertical, 3)
+        .onAppear { bluetooth.refreshDevices() }
     }
 }
 
 private struct StateRow: View {
     let title: LocalizedStringKey, value: String
     init(_ title: LocalizedStringKey, _ value: String) { self.title = title; self.value = value }
-    var body: some View { LabeledContent { Text(shown(value)) } label: { Text(title) } }
+    var body: some View { LabeledContent { PartStatus(shown(value), kind) } label: { Text(title) } }
+    /// From the English text of the monitors. What is neither good nor bad, such as a Focus that is off, gets the grey symbol.
+    private var kind: PartStatus.Kind {
+        if ["Connecting…", "Checking internet…"].contains(value) { return .busy }
+        if value == "Offline" || value.hasPrefix("Needs") || value.contains("unavailable") { return .problem }
+        if ["On", "Online", "Connected", "Default input unmuted"].contains(value) || ["Personal Hotspot connected", "Mirroring", "Following"].contains(where: value.hasPrefix) { return .good }
+        return .off
+    }
 }
 private struct WiFiRow: View {
     @ObservedObject var monitor: WirelessMonitor
@@ -160,8 +125,9 @@ private struct RaycastHelperRow: View {
             Spacer(minLength: 0)
             switch status {
             case .changed: Button("Use New Helper", action: trust).controlSize(.small)
-            case .trusted: Text("In use").foregroundStyle(.secondary)
-            default: Text("Not used").foregroundStyle(.secondary)
+            case .trusted: PartStatus("In use", .good)
+            case .unsafe: PartStatus("Not used", .problem)
+            default: PartStatus("Not used", .off)
             }
         }
     }

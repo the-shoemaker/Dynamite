@@ -16,7 +16,9 @@ import SwiftUI
 /// A page in the sidebar. About is added by itself.
 struct PartTab: Identifiable, Hashable {
     let id: String, title: String, symbol: String
-    init(_ id: String, _ title: LocalizedStringResource, _ symbol: String) { self.id = id; self.title = title.text; self.symbol = symbol }
+    /// On iPhone and iPad at the end of the row, for example how much space the downloads take.
+    var value: String?
+    init(_ id: String, _ title: LocalizedStringResource, _ symbol: String, value: String? = nil) { self.id = id; self.title = title.text; self.symbol = symbol; self.value = value }
     static var about: PartTab { PartTab("about", .ready(partSay("About", "Über")), "info.circle") }
 }
 
@@ -62,8 +64,9 @@ struct PartSettings<Page: View>: View {
     var body: some View {
         NavigationStack(path: $nav.path) {
             PartPage(partSay("Settings", "Einstellungen")) {
-                ForEach(groups + [[.about]], id: \.self) { group in
-                    PartCard(icons: true) { ForEach(group) { PartLink($0.title, $0.symbol, page: $0.id) } }
+                // Not by their contents: a card must stay the same one when a value in it changes.
+                ForEach(Array((groups + [[.about]]).enumerated()), id: \.offset) { _, group in
+                    PartCard(icons: true) { ForEach(group) { PartLink($0.title, $0.symbol, value: $0.value, page: $0.id) } }
                 }
             }
             .partSearch(nav)
@@ -95,7 +98,7 @@ private struct PartSearch: ViewModifier {
                 ScrollView {
                     PartHits(nav: nav).padding(.horizontal, PartStyle.margin).padding(.vertical, 8).frame(maxWidth: PartStyle.column).frame(maxWidth: .infinity)
                 }
-                .background(.background)
+                .partSoftTop().background(.background)
             }
         }
         .searchable(text: $nav.text, placement: .navigationBarDrawer(displayMode: .always), prompt: partSay("Search Settings", "Einstellungen durchsuchen"))

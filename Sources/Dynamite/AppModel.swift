@@ -8,7 +8,6 @@ final class AppModel: ObservableObject {
     let mediaKeys = MediaKeyMonitor()
     let hotKeys = ActivityHotKeys()
     let island = IslandCoordinator()
-    let loginItem = LoginItemController()
     let updater = NativeUpdater()
     let diagnostic = PerformanceDiagnostic()
     let wireless = WirelessMonitor()
@@ -131,7 +130,6 @@ final class AppModel: ObservableObject {
                 symbol: $0.paused ? "play.fill" : "pause.fill", isActive: !$0.paused, remainingSeconds: $0.remaining, totalDurationSeconds: $0.duration) }
             self.updateCapsLock()
         }
-        updater.start()
         island.onTemporaryExpired = { [weak self] in self?.temporaryExpired() }
         capsLock.onChange = { [weak self] active in
             guard let self else { return }
@@ -297,7 +295,6 @@ final class AppModel: ObservableObject {
         reconcile(settings.preferences)
         wireless.refresh()
         internet.refresh()
-        loginItem.refresh()
         clock.refresh()
         if settings.preferences.preference(for: .focus).enabled && !settings.preferences.paused { focus.refresh() }
     }
@@ -329,7 +326,11 @@ final class AppModel: ObservableObject {
             else { self.audio.stopMonitoring() }
         }
         updateKeyboardMonitoring(preferences)
-        if !sleeping && !preferences.paused && preferences.preference(for: .airDrop).enabled { airDrop.start() }
+        if !sleeping && !preferences.paused && preferences.preference(for: .airDrop).enabled {
+            // From here on, macOS has asked about Downloads, and looking there again brings up no question.
+            UserDefaults.standard.set(true, forKey: "setup.downloadsCheckRequested")
+            airDrop.start()
+        }
         else { airDrop.stop(); airDropActivity = nil }
         if !sleeping && !preferences.paused && preferences.preference(for: .clockTimer).enabled { clock.start() }
         else { clock.stop(); clockActivity = nil }

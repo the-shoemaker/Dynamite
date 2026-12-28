@@ -16,7 +16,7 @@ The initial implementation assumed a main scalar property. The development Mac's
 
 Battery updates use IOKit notifications, with no recurring timer. The first snapshot is a baseline. Only connection and threshold crossings emit events. Pausing stops providers; resuming or waking establishes a fresh baseline. No stale reminders are queued.
 
-When a feature group is disabled, its event source is removed. `LoginItemController` queries and updates ServiceManagement only on launch, settings access, or a user action.
+When a feature group is disabled, its event source is removed. `PartLogin` asks ServiceManagement only while General is open.
 
 ## Overlay geometry
 
@@ -152,7 +152,7 @@ Settings previews use DisplayPreviewScene: a fixed-height cropped display with a
 Integrations groups permissions, connected devices, and current state. BluetoothMonitor publishes connected-device snapshots from its existing serial read queue at startup, on connection changes, on settings entry, or explicit refresh. AirPodsBattery supplies optional left/right/case readings while retaining the lower-earbud percentage used by the activity. Missing fields are omitted. Snapshot refreshes coalesce and never announce an activity. Disconnection removes a device immediately; in-flight snapshots are filtered against registered connections.
 
 
-`Parts/AppScreens.swift` shows the welcome, the permissions, required and optional updates and news in one window; `Welcome.swift` holds Dynamite's texts and permission checks. Permissions are checked on entry and when the app becomes active, not by polling. Providers start when the welcome ends. These screens float, so Settings can't cover them when it stays on top. Notices come from a file on nsbmedia.ch, requested only with automatic update checks on, and only when the settings or the menu open. Existing installations retain their launch preference. The settings window belongs to `PartWindow`: 800 by 600 points at first, never smaller than 660 by 440. Closing it drops the window and its views, so nothing is drawn while the app idles.
+`Parts/AppScreens.swift` shows the welcome, the question whether Dynamite may look for updates by itself, the permissions, required and optional updates and news in one window. The updater starts before it, so that the answer reaches Sparkle. `Welcome.swift` holds Dynamite's texts and permission checks. Permissions are checked on entry and when the app becomes active, not by polling. Providers start when the welcome ends. These screens float, so Settings can't cover them when it stays on top. Notices come from a file on nsbmedia.ch, requested only with automatic update checks on, and only when the settings or the menu open. Existing installations retain their launch preference. The settings window belongs to `PartWindow`: 800 by 600 points at first, never smaller than 660 by 440. Closing it drops the window and its views, so nothing is drawn while the app idles.
 
 ## Internet status
 

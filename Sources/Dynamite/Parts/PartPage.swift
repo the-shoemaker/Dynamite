@@ -10,7 +10,7 @@ struct PartPage<Content: View>: View {
     /// `showsTitle: false` for a page such as About, which has its own start and puts `.partTopMarker()` on its name.
     init(_ title: LocalizedStringResource, showsTitle: Bool = true, @ViewBuilder content: () -> Content) { self.title = title.text; self.showsTitle = showsTitle; self.content = content() }
     @_disfavoredOverload
-    init(_ title: String, showsTitle: Bool = true, @ViewBuilder content: () -> Content) { self.title = title; self.showsTitle = showsTitle; self.content = content() }
+    init<S: StringProtocol>(_ title: S, showsTitle: Bool = true, @ViewBuilder content: () -> Content) { self.title = String(title); self.showsTitle = showsTitle; self.content = content() }
 
     var body: some View {
         ScrollView {
@@ -31,8 +31,15 @@ struct PartPage<Content: View>: View {
 
 #if os(iOS)
 extension View {
-    func partTop(_ title: String) -> some View { navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
+    func partTop(_ title: String) -> some View { partSoftTop().navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
     func partTopMarker() -> some View { self }
+    /// Left to itself, iOS 27 draws a flat band with a sharp line under a small title and cuts the rows off there.
+    func partSoftTop() -> some View { modifier(PartSoftTop()) }
+}
+private struct PartSoftTop: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.soft, for: .top) } else { content }
+    }
 }
 #else
 

@@ -31,9 +31,7 @@ struct DynamiteApp: App {
                                    raycastHelper: model.raycastHelperStatus != .absent)
     }
     /// Welcome, permissions, and update notices or news from the server.
-    private lazy var screens = AppScreens(about: .dynamite(
-        mayFetch: { [weak self] in self?.model.updater.automaticallyChecks == true },
-        update: { [weak self] in self?.model.updater.checkForUpdates() }))
+    private lazy var screens = AppScreens(about: .dynamite(updater: model.updater))
     private var preferencesSubscription: AnyCancellable?
     private var statusMenuPending: UUID?
     private var statusMenuCancellationMonitors: [Any] = []
@@ -96,6 +94,8 @@ struct DynamiteApp: App {
         }
         notchMenu.activityContains = { [weak self] point in self?.model.island.containsActivity(at: point) ?? false }
         notchMenu.start()
+        // Before the welcome, which asks whether it may look for updates by itself.
+        model.updater.start()
         screens.start(isNewUser: !UserDefaults.standard.bool(forKey: "hasLaunched")) { [weak self] in self?.finishWelcome() }
         // The activities wait for the end of the welcome, because they make macOS ask for access.
         if screens.screen == nil {
@@ -230,8 +230,8 @@ struct DynamiteApp: App {
         screens.check()
     }
     private func makeSettings() -> PartWindow {
-        let made = PartWindow(title: String(localized: "Dynamite Settings"), nav: nav) { [weak self, model, nav] in
-            SettingsPages(model: model, nav: nav) { self?.screens.show(.welcome) }
+        let made = PartWindow(title: String(localized: "Dynamite Settings"), nav: nav) { [weak self, model, nav, permissions = screens.about.permissions] in
+            SettingsPages(model: model, nav: nav, permissions: permissions) { self?.screens.show(.welcome) }
         }
         // Closed, the window and its views go away, so that nothing is drawn while the app idles.
         made.closed = { [weak self, weak made] in

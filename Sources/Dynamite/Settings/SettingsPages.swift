@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsPages: View {
     let model: AppModel
     let nav: PartNav
+    let permissions: [AppPermission]
     let showWelcome: () -> Void
     @StateObject private var activities = ActivitiesState()
 
@@ -19,9 +20,9 @@ struct SettingsPages: View {
             switch id {
             case "activities": ActivitiesPage(state: activities, model: model, settings: model.settings, mediaKeys: model.mediaKeys, nav: nav)
             case "shortcuts": ShortcutsPage(settings: model.settings, hotKeys: model.hotKeys, availableFeatures: model.availableFeatures)
-            case "integrations": IntegrationsPage(model: model)
+            case "integrations": IntegrationsPage(model: model, permissions: permissions)
             case _ where PartAbout.pages.contains(id): AboutPage(updater: model.updater, page: id)
-            default: GeneralPage(settings: model.settings, loginItem: model.loginItem, diagnostic: model.diagnostic, showWelcome: showWelcome)
+            default: GeneralPage(settings: model.settings, diagnostic: model.diagnostic, showWelcome: showWelcome)
             }
         }
     }

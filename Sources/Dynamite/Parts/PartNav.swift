@@ -61,11 +61,13 @@ final class PartNav: ObservableObject {
     @Published private(set) var fieldCalls = 0
 
     struct Aim: Equatable { let page: String, spot: String, turn: Int }
+    /// Everything the search can lead to right now, also for an app's test that opens every entry.
+    var all: [PartEntry] { entries() }
     private let entries: () -> [PartEntry], defaults: UserDefaults, key: String
     /// Titles and symbols of the pages, for the list of results. `PartSettings` fills it in.
     var names: [String: PartTab] = [:]
     func tabOf(_ page: String) -> PartTab? { names[String(page.split(separator: "/").first ?? "")] }
-    private var turn = 0, landed = 0, seen: Set<String> = [], shining: Task<Void, Never>?
+    private var turn = 0, landed = 0, aimed = Date.distantPast, seen: Set<String> = [], shining: Task<Void, Never>?
 
     /// `entries` is asked anew for each search, because what there is can depend on the settings themselves.
     init(start: String, defaults: UserDefaults = .standard, key: String = "settingsPage", @PartEntries entries: @escaping () -> [PartEntry] = { [] }) {
@@ -104,24 +106,39 @@ final class PartNav: ObservableObject {
         open(entry.page)
         if entry.needs == nil, let sheet = entry.sheet { Task { try? await Task.sleep(for: .seconds(0.4)); sheet() } }
         guard let spot = entry.needs?.spot ?? entry.spot else { return }
-        turn += 1
+        turn += 1; aimed = Date()
         aim = Aim(page: entry.page, spot: spot, turn: turn)
     }
 
     // MARK: Getting to the row
 
     /// Whether a row is there and fully in sight, for an app's test that opens every entry.
-    func sees(_ spot: String) -> Bool { seen.contains(spot) }
+    func sees(_ spot: String) -> Bool {
+        #if os(macOS)
+        return seen.contains(spot) && spots[spot]?.view?.isInSight ?? true
+        #else
+        return seen.contains(spot)
+        #endif
+    }
+    #if os(macOS)
+    fileprivate var spots: [String: PartSpotView.Weak] = [:]
+    #endif
     func saw(_ spot: String, _ visible: Bool) { if visible { seen.insert(spot) } else { seen.remove(spot) } }
 
-    fileprivate func land(on proxy: ScrollViewProxy, isNew: Bool) async {
-        guard let aim, aim.turn != landed else { return }
+    /// Every page that is alive gets the aim: the first screen, the one opened from it, a sheet. Only the one with the row on it lands.
+    fileprivate func land(on proxy: ScrollViewProxy, rows: PartRows, isNew: Bool) async {
+        guard let aim, aim.turn != landed, Date() < aimed + 4 else { return }
         // A page still on its way in: only once it stands.
         #if os(macOS)
         try? await Task.sleep(for: .seconds(isNew ? 0.12 : 0.03))
         #else
         try? await Task.sleep(for: .seconds(isNew ? 0.55 : 0.05))
         #endif
+        // The row may come a moment later, for example once its page has loaded something.
+        while rows.names[aim.spot] == nil {
+            guard !Task.isCancelled, aim.turn != landed, Date() < aimed + 4 else { return }
+            try? await Task.sleep(for: .seconds(0.05))
+        }
         guard !Task.isCancelled, aim.turn != landed else { return }
         landed = aim.turn
         // In sight already, nothing moves.
@@ -133,18 +150,43 @@ final class PartNav: ObservableObject {
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.8)) { lit = nil }
         }
+        // Scrolling a page that has only just come in can fail. On the Mac, SwiftUI then even believes it is there, so the real scroll view is asked.
+        for _ in 0..<3 {
+            try? await Task.sleep(for: .seconds(isNew ? 0.2 : 0.5))
+            if Task.isCancelled || sees(aim.spot) { return }
+            #if os(macOS)
+            spots[aim.spot]?.view?.bringIntoSight()
+            #else
+            proxy.scrollTo(aim.spot, anchor: .center)
+            #endif
+        }
     }
 }
 
 extension View {
     /// A row the search can lead to. Goes on the row itself, directly inside the card.
     func partSpot(_ name: String) -> some View { modifier(PartSpot(name: name)).id(name) }
-    /// Built into `PartPage`. For a page or a sheet with a scroll view of its own.
+    /// Built into `PartPage`. For a page or a sheet with a scroll view of its own. Rows of a lazy stack or a `List` only count once they are drawn.
     func partLands() -> some View { modifier(PartLands()) }
+}
+
+/// The rows on one page. A sheet with a `PartPage` has its own.
+@MainActor
+fileprivate final class PartRows: ObservableObject {
+    let born = Date()
+    /// Counted, because while a row is replaced the new one can come before the old one goes.
+    private(set) var names: [String: Int] = [:]
+    func add(_ name: String) { names[name, default: 0] += 1 }
+    func remove(_ name: String) { let left = (names[name] ?? 1) - 1; names[name] = left > 0 ? left : nil }
+}
+private struct PartRowsKey: EnvironmentKey { static let defaultValue: PartRows? = nil }
+private extension EnvironmentValues {
+    var partRows: PartRows? { get { self[PartRowsKey.self] } set { self[PartRowsKey.self] = newValue } }
 }
 
 private struct PartSpot: ViewModifier {
     let name: String
+    @Environment(\.partRows) private var rows
     @EnvironmentObject private var nav: PartNav
     func body(content: Content) -> some View {
         content
@@ -153,21 +195,51 @@ private struct PartSpot: ViewModifier {
                     .padding(.horizontal, 6 - PartStyle.inset).padding(.vertical, -4)
                     .opacity(nav.lit == name ? 1 : 0).allowsHitTesting(false)
             }
+            #if os(macOS)
+            .background { PartSpotView(name: name, nav: nav) }
+            #endif
             .onGeometryChange(for: Bool.self) { g in
                 guard let window = g.bounds(of: .scrollView) else { return true }
                 return window.minY + 40 <= 0 && g.size.height <= window.maxY
             } action: { nav.saw(name, $0) }
-            .onDisappear { nav.saw(name, false) }
+            .onAppear { rows?.add(name) }
+            .onDisappear { rows?.remove(name); nav.saw(name, false) }
     }
 }
 
+#if os(macOS)
+/// Knows where a row really is in the window's scroll view.
+fileprivate struct PartSpotView: NSViewRepresentable {
+    struct Weak { weak var view: Place? }
+    final class Place: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        private var frames: (row: NSRect, window: NSRect, scroll: NSScrollView)? {
+            guard let scroll = enclosingScrollView, let page = scroll.documentView else { return nil }
+            let clip = scroll.contentView.bounds, edges = scroll.contentInsets
+            return (convert(bounds, to: page), NSRect(x: clip.minX, y: clip.minY + edges.top, width: clip.width, height: clip.height - edges.top - edges.bottom), scroll)
+        }
+        var isInSight: Bool { frames.map { $0.row.minY >= $0.window.minY - 1 && $0.row.maxY <= $0.window.maxY + 1 } ?? true }
+        func bringIntoSight() {
+            guard let (row, window, scroll) = frames, let page = scroll.documentView else { return }
+            let clip = scroll.contentView, edges = scroll.contentInsets
+            let last = max(page.frame.height + edges.bottom - clip.bounds.height, -edges.top)
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(row.midY - window.height / 2 - edges.top, -edges.top), last)))
+            scroll.reflectScrolledClipView(clip)
+        }
+    }
+    let name: String, nav: PartNav
+    func makeNSView(context: Context) -> Place { let view = Place(); nav.spots[name] = Weak(view: view); return view }
+    func updateNSView(_ view: Place, context: Context) { if nav.spots[name]?.view !== view { nav.spots[name] = Weak(view: view) } }
+}
+#endif
+
 private struct PartLands: ViewModifier {
     @EnvironmentObject private var nav: PartNav
-    @StateObject private var born = Born()
-    private final class Born: ObservableObject { let at = Date() }
+    @StateObject private var rows = PartRows()
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
-            content.task(id: nav.aim) { await nav.land(on: proxy, isNew: Date().timeIntervalSince(born.at) < 0.4) }
+            content.environment(\.partRows, rows)
+                .task(id: nav.aim) { await nav.land(on: proxy, rows: rows, isNew: Date().timeIntervalSince(rows.born) < 0.4) }
         }
     }
 }

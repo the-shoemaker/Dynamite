@@ -96,13 +96,18 @@ struct PartAbout: View {
 
     // MARK: Icon, name, version and Quit
 
+    #if os(macOS)
+    private static let nameFont = Font.system(size: 28, weight: .bold), versionFont = Font.system(size: 15, weight: .medium)
+    #else
+    private static let nameFont = Font.title.bold(), versionFont = Font.subheadline.weight(.medium)
+    #endif
     private var hero: some View {
         VStack(spacing: 5) {
             app.icon.resizable().scaledToFit().frame(width: 128, height: 128)
                 .shadow(color: .black.opacity(0.22), radius: 14, y: 7)
                 .padding(.bottom, 8).accessibilityHidden(true)
-            SwiftUI.Text(verbatim: app.name).font(.system(size: 28, weight: .bold)).accessibilityAddTraits(.isHeader).partTopMarker()
-            SwiftUI.Text(partSay("Version", "Version") + " " + app.version).font(.system(size: 15, weight: .medium)).monospacedDigit().textSelection(.enabled).help("Build " + app.build)
+            SwiftUI.Text(verbatim: app.name).font(Self.nameFont).accessibilityAddTraits(.isHeader).partTopMarker()
+            SwiftUI.Text(partSay("Version", "Version") + " " + app.version).font(Self.versionFont).monospacedDigit().textSelection(.enabled).help("Build " + app.build)
             if let first = app.releases.first, first.version == app.version, let day = first.day {
                 SwiftUI.Text(partSay("Released %@", "Erschienen am %@", PartDate.day(day))).font(.subheadline).foregroundStyle(.secondary)
             }
