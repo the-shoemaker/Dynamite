@@ -4,6 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.2.1</title>
+      <pubDate>Mon, 28 Dec 2026 07:42:47 +0100</pubDate>
+      <sparkle:version>23</sparkle:version>
+      <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.2.1/Dynamite-23.zip" length="3313615" type="application/octet-stream" sparkle:edSignature="0uSUuayvJ+460WJjbO/DM1/saWOZE4weido+XLAS8wcCOYVJ2fA6iScVBX9JwfjPHt01Jyhye/BwKwbiQYoOAQ=="></enclosure>
+      <description xml:lang="en">&lt;h3&gt;Better&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;The welcome asks whether Dynamite may look for updates by itself. If you already use Dynamite, nothing changes; the switch is in About.&lt;/li&gt;&lt;li&gt;Permissions in Integrations show the one button that helps, and notice by themselves when you allow something in System Settings.&lt;/li&gt;&lt;li&gt;Shortcuts are easier to change and remove.&lt;/li&gt;&lt;li&gt;Current state shows at a glance what works and what needs attention.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;When upgrading from a version before 1.0.9, macOS may ask you to grant Accessibility and other permissions again. Settings are preserved.&lt;/p&gt;</description>
+      <description xml:lang="de">&lt;h3&gt;Besser&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Das Willkommen fragt, ob Dynamite selbst nach Updates suchen darf. Wenn du Dynamite schon benutzt, ändert sich nichts; der Schalter ist unter «Über».&lt;/li&gt;&lt;li&gt;Die Rechte unter «Integrationen» zeigen den einen Knopf, der hilft, und merken selbst, wenn du in den Systemeinstellungen etwas erlaubst.&lt;/li&gt;&lt;li&gt;Kurzbefehle lassen sich einfacher ändern und entfernen.&lt;/li&gt;&lt;li&gt;«Aktueller Stand» zeigt auf einen Blick, was geht und was nicht.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Kommst du von einer Version vor 1.0.9, fragt macOS vielleicht nochmals nach Bedienungshilfen und anderen Rechten. Deine Einstellungen bleiben.&lt;/p&gt;</description>
+    </item>
+    <item>
       <title>1.2.0</title>
       <pubDate>Mon, 28 Dec 2026 06:41:44 +0100</pubDate>
       <sparkle:version>22</sparkle:version>
@@ -116,6 +127,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ztlnVXwPNeUM0HYklbWJRACqkt2Gs4pWLTJx4kW39DJebw24u98tlosyBFY/yFhY+lhyGH0d37IkDs3LsmuLCg==
-length: 14193
+edSignature: Dvp5+DA5eleAPqosmwvapqijKfuX6fxqeBG7BCYuKGxG+kazszlhc+B5SfZsQGcvz0DN+d4ddA73l5JonSo2Aw==
+length: 16302
 -->
