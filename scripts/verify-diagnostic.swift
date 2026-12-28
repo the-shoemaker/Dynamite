@@ -7,7 +7,8 @@ import Foundation
         defer { try? FileManager.default.removeItem(at: root) }
         let recorder = PerformanceDiagnostic(root: root, interval: 0.03, duration: 0.2)
         recorder.start(); recorder.start()
-        wait(0.4)
+        // A busy Mac needs longer than the 0.2 seconds of the test itself.
+        for _ in 0..<100 where recorder.active { wait(0.1) }
         precondition(!recorder.active && recorder.status == "Completed 12-hour test")
         let first = recorder.folder!
         let text = try String(contentsOf: first.appendingPathComponent("metrics.jsonl"), encoding: .utf8)
