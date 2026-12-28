@@ -101,7 +101,9 @@ if [[ "$DRY_RUN" == --dry-run ]]; then
   exit 0
 fi
 
-gh release create "v$VERSION" "$ZIP" "$DIST/appcast.xml" "$DIST/SHA256SUMS.txt" \
+# The same file under a fixed name, so releases/latest/download/Dynamite.zip always works.
+cp "$ZIP" "$DIST/Dynamite.zip"
+gh release create "v$VERSION" "$ZIP" "$DIST/Dynamite.zip" "$DIST/appcast.xml" "$DIST/SHA256SUMS.txt" \
   --repo "$DYNOMITE_GITHUB_REPO" --target "$SOURCE_COMMIT" --title "Dynamite $VERSION" \
   --notes-file "release-notes/$VERSION.md" --latest
 # Never publish a feed that points to an unavailable or different archive.

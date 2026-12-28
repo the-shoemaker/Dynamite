@@ -38,7 +38,7 @@ apple-release notarize --repo the-shoemaker/Dynamite --ref v1.1.0 --out dist --a
   codesign --force --sign - out/Dynamite.app'
 ```
 
-The last line drops the local-only library-validation entitlement; the public app must not have it. Continue here with the stapled app: `prepare-update.sh`, `merge-appcast.py` with the release notes, `sign_update` on the feed, the GitHub release with `Dynamite-<build>.zip`, `appcast.xml` and `SHA256SUMS.txt`, the Homebrew cask, and last the feed on `main`.
+The last line drops the local-only library-validation entitlement; the public app must not have it. Continue here with the stapled app: `prepare-update.sh`, `merge-appcast.py` with the release notes, `sign_update` on the feed, the GitHub release with `Dynamite-<build>.zip`, the same file as `Dynamite.zip`, `appcast.xml` and `SHA256SUMS.txt`, the Homebrew cask, and last the feed on `main`.
 
 ## Signing keys
 

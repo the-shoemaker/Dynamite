@@ -4,6 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.1.0</title>
+      <pubDate>Mon, 28 Dec 2026 04:00:24 +0100</pubDate>
+      <sparkle:version>21</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.1.0/Dynamite-21.zip" length="3095337" type="application/octet-stream" sparkle:edSignature="QoDgcyBz08z/LJESLtbu4eGIv6ZmIg4K17ChWif2LSlzFBp9UpwhagDDagbkQdoDBLQFqn0almkFt4SBvM9PCw=="></enclosure>
+      <description>&lt;h3&gt;New&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Low-battery warnings for AirPods earbuds and for their case, each with its own level. The affected side turns red.&lt;/li&gt;&lt;li&gt;Battery bars can appear full at your charge target. The percentage stays exact.&lt;/li&gt;&lt;li&gt;Search in Settings (⌘F). It finds every setting, also by other words, and takes you there.&lt;/li&gt;&lt;li&gt;About shows what each version brought, and updates can install by themselves if you want that.&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Better&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;On macOS 27.3, the native volume popup stays hidden while you change the volume, however many steps you make. The AirPods connection and Focus popups use the same fix.&lt;/li&gt;&lt;li&gt;The native low-battery popup is hidden after Dynamite shows its own warning. It stays when it offers a button.&lt;/li&gt;&lt;li&gt;The Settings sidebar opens and closes smoothly. Drag its edge to resize it, or double-click the edge for the usual width.&lt;/li&gt;&lt;li&gt;Privacy, licenses, links and Quit are together in About. The performance test moved to General.&lt;/li&gt;&lt;li&gt;The AirPods display is white instead of charging green.&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Fixed&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;The Settings toolbar no longer flashes an extra button when the sidebar opens.&lt;/li&gt;&lt;li&gt;Volume and brightness keys and the notch menu recover after your Mac was overloaded.&lt;/li&gt;&lt;li&gt;AirPods low-battery warnings keep working after sleep, and helper processes that hang are ended.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;When upgrading from a version before 1.0.9, macOS may ask you to grant Accessibility and other permissions again. Settings are preserved.&lt;/p&gt;</description>
+    </item>
+    <item>
       <title>1.0.10</title>
       <pubDate>Sun, 29 Nov 2026 21:39:57 +0100</pubDate>
       <sparkle:version>19</sparkle:version>
@@ -95,6 +105,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: eUowMkOBH6nRUk5LnXTJlfGM9zzCXabrp/+3ZR0EU0ZLOSJAuudzUg9Gr0gTyljjJWHJiv4N/gEFx/gsifZ7Cw==
-length: 9045
+edSignature: wYFa6MNMrFzfRyuBqaGevvR05CABUjXUARm0gd1zl/Ss52ACDeyd9Cfl1bOdjncUl6sEaOInR20nILPrmkiDAQ==
+length: 11456
 -->
