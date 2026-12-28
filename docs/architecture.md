@@ -94,7 +94,7 @@ The read uses the current scan result's `isPersonalHotspot` property through a g
 
 ## Settings containment
 
-Settings uses an explicit fixed-width sidebar and independent detail header. It does not attach NavigationSplitView's toolbar or titlebar safe-area behavior to the AppKit hosting window. Sidebar icons have a fixed 20-point column. Preview display selection is an AppKit NSSegmentedControl with fixed segment widths, insulated from SwiftUI slider transactions. Preview thresholds come from the same Preferences values as real reminders, and value-only edits update the staged activity without restarting its appearance animation.
+Settings uses its own split view (`SettingsSidebar.swift`) instead of NavigationSplitView, whose toolbar button moves into the overflow menu while the sidebar opens. The sidebar button is a title bar accessory at a fixed place; the sidebar is 170 to 280 points wide. Sidebar icons have a fixed 20-point column. Preview display selection is an AppKit NSSegmentedControl with fixed segment widths, insulated from SwiftUI slider transactions. Preview thresholds come from the same Preferences values as real reminders, and value-only edits update the staged activity without restarting its appearance animation.
 
 
 `WirelessMonitor` distinguishes ordinary Wi-Fi from Personal Hotspot, with one baseline and subscription set. `BluetoothMonitor` observes paired connection events and installs per-device disconnect observers to deduplicate reconnects. Stop invalidates queued reads. `BatteryMonitor` also subscribes to ProcessInfo power-state changes; the same snapshot includes battery percentage and Low Power Mode.

@@ -17,6 +17,7 @@ struct SettingsView: View {
     let clock: ClockMonitor
     @ObservedObject var focus: FocusMonitor
     @ObservedObject var airDrop: AirDropMonitor
+    let sidebar: SettingsSidebarState
     var onSetup: () -> Void = {}
     @ViewState<Feature> private var previewFeature = .volume
     @ViewState<Feature?> private var expanded: Feature?
@@ -28,66 +29,53 @@ struct SettingsView: View {
     @ViewState<Bool> private var accessibilityAllowed = AXIsProcessTrusted()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum Page: String, CaseIterable, Identifiable {
-        case activities, shortcuts, general, integrations, about
-        var id: Self { self }
-        var title: String { rawValue.capitalized }
-        var symbol: String {
-            switch self {
-            case .activities: return "waveform.path"
-            case .shortcuts: return "command"
-            case .general: return "gearshape"
-            case .integrations: return "square.stack.3d.up"
-            case .about: return "info.circle"
-            }
-        }
-    }
-    @ViewState<Page> private var page = .activities
-    @ViewState<NavigationSplitViewVisibility> private var columnVisibility = .all
+    @AppStorage("settings.page") private var page = SettingsPage.general
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            VStack(spacing: 0) {
-                List(selection: $page) {
-                    ForEach([Page.activities, .shortcuts, .general, .integrations]) { item in
-                        Label(item.title, systemImage: item.symbol).tag(item)
-                    }
-                }.listStyle(.sidebar).scrollContentBackground(.hidden)
-                List(selection: $page) {
-                    Label(Page.about.title, systemImage: Page.about.symbol).tag(Page.about)
-                }.listStyle(.sidebar).scrollContentBackground(.hidden).frame(height: 42)
-            }
-            .background { SettingsSidebarMaterial().ignoresSafeArea() }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
-        } detail: {
-            Group {
-                switch page {
-                case .activities: activities
-                case .shortcuts: ShortcutsSettingsView(settings: settings, hotKeys: model.hotKeys, availableFeatures: availableFeatures)
-                case .general: general
-                case .integrations: integrations
-                case .about: AboutView(updater: model.updater, diagnostic: model.diagnostic)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .modifier(SettingsScrollEdge())
-            .navigationTitle(page.title)
-            .toolbarBackground(.visible, for: .windowToolbar)
+        SettingsSplit(state: sidebar, page: $page) {
+            detail.modifier(SettingsScrollEdge())
+                .modifier(SettingsLanding(target: sidebar.search.target, page: page, reveal: reveal))
         }
-        .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 820, maxWidth: 1640, minHeight: 400)
         .animation(nil, value: page)
-        .onAppear { accessibilityAllowed = AXIsProcessTrusted() }
+        .onAppear {
+            accessibilityAllowed = AXIsProcessTrusted()
+            sidebar.search.entries = { [model] in
+                let features = ActivitySettingsGroup.available(hasInternalBattery: model.hasInternalBattery).flatMap(\.features)
+                return SettingsEntry.all(features: features,
+                                         shortcuts: features.filter { model.settings.preferences.activityShortcuts[$0.rawValue] != nil },
+                                         raycastHelper: model.raycastHelperStatus != .absent)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityAllowed = AXIsProcessTrusted()
+        }
+    }
+
+    /// Unfolds what a search result is in.
+    private func reveal(_ entry: SettingsEntry) {
+        sidebar.aboutPage = nil
+        guard let feature = entry.feature else { return }
+        if let group = activityGroups.first(where: { $0.features.contains(feature) }) { collapsedGroups.remove(group.id) }
+        previewFeature = feature
+        expanded = feature
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch page {
+        case .activities: activities.modifier(SettingsHeading(title: page.title))
+        case .shortcuts: ShortcutsSettingsView(settings: settings, hotKeys: model.hotKeys, availableFeatures: availableFeatures)
+            .modifier(SettingsHeading(title: page.title))
+        case .general: general.modifier(SettingsHeading(title: page.title))
+        case .integrations: integrations.modifier(SettingsHeading(title: page.title))
+        case .about: AboutView(updater: model.updater, state: sidebar)
         }
     }
 
     private var activities: some View {
         ScrollView {
             VStack(spacing: 16) {
-                preview
+                preview.spot("preview", reach: 0)
                 if !accessibilityAllowed && !settings.preferences.paused {
                     HStack(spacing: 12) {
                         Image(systemName: "hand.raised").font(.title3).foregroundStyle(.secondary)
@@ -120,7 +108,7 @@ struct SettingsView: View {
                             .accessibilityValue(collapsedGroups.contains(group.id) ? "Collapsed" : "Expanded")
                         if !collapsedGroups.contains(group.id) {
                             ForEach(Array(group.features.enumerated()), id: \.element) { index, feature in
-                                activityRow(feature)
+                                activityRow(feature).spot(SettingsEntry.spot(feature), reach: 0)
                                 if index < group.features.count - 1 { Divider().padding(.leading, 45) }
                             }
                         }
@@ -132,7 +120,7 @@ struct SettingsView: View {
                     Text(settings.preferences.paused ? "Activities are paused." : mediaKeys.active ? "Keyboard replacement is active." : "Keyboard replacement is inactive.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button(settings.preferences.paused ? "Resume" : "Pause") { settings.preferences.paused.toggle() }
+                    if settings.preferences.paused { Button("Resume") { settings.preferences.paused = false } }
                 }
             }.padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
         }
@@ -204,9 +192,11 @@ struct SettingsView: View {
                             settings.preferences.preference(for: feature).showProgressBar == true
                         }, set: { settings.setProgressBar(feature, $0) }))
                             .accessibilityLabel("\(feature.title) progress bar")
+                            .spot(SettingsEntry.spot(feature, "bar"))
                     }
                     if feature == .airPods {
                         Toggle("Show case battery", isOn: $settings.preferences.showAirPodsCaseBattery)
+                            .spot(SettingsEntry.spot(feature, "case"))
                     }
                     if feature == .dateTime {
                         HStack(spacing: 8) {
@@ -224,9 +214,11 @@ struct SettingsView: View {
                                     .labelsHidden()
                             }
                         }.disabled(!settings.preferences.preference(for: .dateTime).enabled)
+                            .spot(SettingsEntry.spot(feature, "schedule"))
                     }
                     if feature == .internetOffline {
                         Toggle("Keep visible while offline", isOn: $settings.preferences.keepOfflineVisible)
+                            .spot(SettingsEntry.spot(feature, "keep"))
                     }
                     if feature != .airDrop {
                     HStack {
@@ -239,6 +231,7 @@ struct SettingsView: View {
                             .monospacedDigit().frame(width: 76, alignment: .trailing)
                     }
                     .disabled(feature == .internetOffline && settings.preferences.keepOfflineVisible)
+                    .spot(SettingsEntry.spot(feature, "duration"))
                     }
                     if feature != .airDrop {
                         Button("Reset duration") { settings.setDuration(feature, feature.defaultDuration) }
@@ -247,11 +240,15 @@ struct SettingsView: View {
                     if feature == .microphoneMute { MicrophoneStatus(monitor: model.microphone) }
                     if feature == .brightness {
                         Toggle("Smooth brightness", isOn: $settings.preferences.smoothBrightness)
+                            .spot(SettingsEntry.spot(feature, "smooth"))
                         Toggle("Show Vivid extra-range indicator", isOn: $settings.preferences.vividCompatibility)
+                            .spot(SettingsEntry.spot(feature, "vivid"))
                         Button("Hide Vivid’s center indicator") { _ = VividBridge.hideIndicator() }
+                            .spot(SettingsEntry.spot(feature, "vividhide"))
                     }
                     if [.internetOffline, .internetOnline].contains(feature) {
                         InternetProbeAddressRow(settings: settings)
+                            .spot(SettingsEntry.spot(feature, "ping"))
                     }
                     if feature == .focus {
                         Button("Open Full Disk Access settings") { openFocusAccess() }
@@ -264,10 +261,12 @@ struct SettingsView: View {
                             Text("\(Int(threshold(feature).wrappedValue))%")
                                 .monospacedDigit().frame(width: 76, alignment: .trailing)
                         }
+                        .spot(SettingsEntry.spot(feature, "threshold"))
                     }
                     if feature == .chargeTarget {
                         Toggle("Fill battery bars at target", isOn: $settings.preferences.fillBatteryBarToTarget)
                             .disabled(settings.preferences.chargeTarget == 100)
+                            .spot(SettingsEntry.spot(feature, "fill"))
                     }
                     if let hint = activityHint(feature) {
                         Text(hint).foregroundStyle(.secondary)
@@ -310,44 +309,45 @@ struct SettingsView: View {
     private var general: some View {
         Form {
             Section("Startup and windows") {
-                Toggle("Open at login", isOn: Binding(get: { loginItem.enabled }, set: { loginItem.setEnabled($0) }))
+                Toggle("Open at login", isOn: Binding(get: { loginItem.enabled }, set: { loginItem.setEnabled($0) })).spot("login")
                 if let message = loginItem.message {
                     Text(message).font(.caption).foregroundStyle(.secondary)
                     Button("Open Login Items settings") { loginItem.openSettings() }
                 }
-                Toggle("Show in menu bar", isOn: $settings.preferences.showMenuBarIcon)
-                Toggle("Keep settings on top", isOn: $settings.preferences.keepSettingsOnTop)
+                Toggle("Show in menu bar", isOn: $settings.preferences.showMenuBarIcon).spot("menubar")
+                Toggle("Keep settings on top", isOn: $settings.preferences.keepSettingsOnTop).spot("ontop")
             }
             Section("Display") {
                 Picker("Show activities on", selection: $settings.preferences.placement) {
                     ForEach(DisplayPlacement.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
+                }.spot("display")
             }
             Section("Presentation") {
-                Toggle("Pause all activities", isOn: $settings.preferences.paused)
+                Toggle("Pause all activities", isOn: $settings.preferences.paused).spot("pause")
             }
+            Section("Performance test") { PerformanceTestRow(diagnostic: model.diagnostic).spot("performance") }
         }.formStyle(.grouped)
     }
     private var integrations: some View {
         Form {
             Section("Permissions") {
-                Button("Open setup assistant…") { onSetup() }
+                Button("Open setup assistant…") { onSetup() }.spot("setup")
                 PermissionRow(title: "Accessibility", symbol: "hand.raised", detail: "Volume and brightness keys, Caps Lock, and timer controls.",
                               status: accessibilityAllowed ? "Allowed" : "Needs access", granted: accessibilityAllowed) {
                     if accessibilityAllowed { openPrivacy("Privacy_Accessibility") }
                     else { mediaKeys.requestAccess() }
-                }
+                }.spot("accessibility")
                 PermissionRow(title: "Full Disk Access", symbol: "internaldrive", detail: "For Focus changes. macOS grants broader file access.",
-                              status: focusAccessStatus, granted: focusAccessStatus == "Allowed") { openFocusAccess() }
+                              status: focusAccessStatus, granted: focusAccessStatus == "Allowed") { openFocusAccess() }.spot("fulldisk")
                 PermissionRow(title: "Downloads folder", symbol: "folder", detail: "For received AirDrop files and their Open actions.",
-                              status: downloadsAccessStatus, granted: downloadsAccessStatus == "Allowed") { openPrivacy("Privacy_FilesAndFolders") }
+                              status: downloadsAccessStatus, granted: downloadsAccessStatus == "Allowed") { openPrivacy("Privacy_FilesAndFolders") }.spot("downloads")
             }
             Section {
                 if bluetooth.devices.isEmpty {
                     Label(settings.preferences.paused ? "Dynamite is paused" : "No connected Bluetooth devices", systemImage: "headphones")
-                        .foregroundStyle(.secondary).padding(.vertical, 6)
+                        .foregroundStyle(.secondary).padding(.vertical, 6).spot("devices")
                 } else {
-                    ForEach(bluetooth.devices) { device in ConnectedDeviceRow(device: device) }
+                    ForEach(bluetooth.devices) { device in ConnectedDeviceRow(device: device).spot(device.id == bluetooth.devices.first?.id ? "devices" : "device/\(device.id)") }
                 }
             } header: {
                 HStack {
@@ -358,14 +358,14 @@ struct SettingsView: View {
                 }
             }
             Section {
-                IntegrationStatusRow(title: "Wi-Fi", symbol: "wifi", tint: .blue, value: wireless.status.replacingOccurrences(of: "Wi-Fi ", with: "").capitalized)
-                InternetIntegrationRow(monitor: model.internet)
+                IntegrationStatusRow(title: "Wi-Fi", symbol: "wifi", tint: .blue, value: wireless.status.replacingOccurrences(of: "Wi-Fi ", with: "").capitalized).spot("state/wifi")
+                InternetIntegrationRow(monitor: model.internet).spot("state/internet")
                 IntegrationStatusRow(title: "Focus", symbol: "moon.fill", tint: .purple,
-                                     value: focus.status == "Focus off" ? "Off" : focus.status == "Focus on" ? "On" : focus.status)
-                ClockIntegrationRow(monitor: clock)
-                MicrophoneIntegrationRow(monitor: model.microphone)
+                                     value: focus.status == "Focus off" ? "Off" : focus.status == "Focus on" ? "On" : focus.status).spot("state/focus")
+                ClockIntegrationRow(monitor: clock).spot("state/clock")
+                MicrophoneIntegrationRow(monitor: model.microphone).spot("state/microphone")
                 if model.raycastHelperStatus != .absent {
-                    RaycastHelperRow(status: model.raycastHelperStatus) { model.refreshRaycastHelper(trust: true) }
+                    RaycastHelperRow(status: model.raycastHelperStatus) { model.refreshRaycastHelper(trust: true) }.spot("state/raycast")
                 }
             } header: {
                 Text("Current state")
@@ -374,7 +374,7 @@ struct SettingsView: View {
                     accessibilityAllowed = AXIsProcessTrusted()
                     model.refreshConnections()
                 }
-                .font(.body).controlSize(.regular)
+                .font(.body).controlSize(.regular).spot("recheck")
                 .padding(.top, 8)
                 // Grouped-form footers sit ten points inside their card edge.
                 .padding(.leading, -10)
@@ -481,61 +481,20 @@ private struct SettingsScrollEdge: ViewModifier {
     }
 }
 
-/// One AppKit material spans both navigation lists. Separate list backgrounds
-/// otherwise sample the desktop independently and leave visible seams.
-private struct SettingsSidebarMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = StableSidebarMaterialView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {
-        (view as? StableSidebarMaterialView)?.preserveSidebar()
-    }
-}
-
-
-/// Preserve native toolbar collapsing, but never collapse a sidebar merely
-/// because the settings window is being resized.
-private final class StableSidebarMaterialView: NSVisualEffectView {
-    private weak var splitController: NSSplitViewController?
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        DispatchQueue.main.async { [weak self] in self?.preserveSidebar() }
-    }
-    func preserveSidebar() {
-        if let splitController { configure(splitController); return }
-        guard let root = window?.contentView else { return }
-        // SwiftUI hosts the material in a sibling subtree, so its own responder
-        // chain need not contain the navigation split controller.
-        func find(in view: NSView) -> NSSplitViewController? {
-            if let split = view as? NSSplitView, let owner = split.delegate as? NSSplitViewController { return owner }
-            var responder: NSResponder? = view.nextResponder
-            while let current = responder, !(current is NSWindow) {
-                if let owner = current as? NSViewController {
-                    var parent: NSViewController? = owner
-                    while let candidate = parent {
-                        if let split = candidate as? NSSplitViewController { return split }
-                        parent = candidate.parent
-                    }
-                }
-                responder = current.nextResponder
+private struct PerformanceTestRow: View {
+    @ObservedObject var diagnostic: PerformanceDiagnostic
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(diagnostic.status)
+            Text("Records CPU, memory and occasional stack samples for 12 hours. Files stay on this Mac.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if diagnostic.active { Button("Stop test") { diagnostic.stop() } }
+                else { Button("Start 12-hour test") { diagnostic.start() } }
+                Button("Show files") { diagnostic.showFiles() }.disabled(diagnostic.folder == nil)
             }
-            for child in view.subviews { if let split = find(in: child) { return split } }
-            return nil
         }
-        if let owner = find(in: root) { configure(owner) }
-    }
-    private func configure(_ controller: NSSplitViewController) {
-        splitController = controller
-        for item in controller.splitViewItems where item.behavior == .sidebar {
-            item.minimumThickness = 200
-            item.maximumThickness = 200
-            item.canCollapseFromWindowResize = false
-            item.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
-        }
+        .padding(.vertical, 4)
     }
 }
 

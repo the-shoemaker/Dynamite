@@ -41,6 +41,11 @@ mkdir -p "$app/Contents/Frameworks"
 ditto "$bin_dir/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp "$build_cache/checkouts/Sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt.new"
 mv -f "$app/Contents/Resources/Sparkle-LICENSE.txt.new" "$app/Contents/Resources/Sparkle-LICENSE.txt"
+cp LICENSE "$app/Contents/Resources/Dynamite-LICENSE.txt"
+# "What's New" in About shows the same notes as GitHub and the update window.
+rm -rf "$app/Contents/Resources/ReleaseNotes"
+mkdir -p "$app/Contents/Resources/ReleaseNotes"
+cp release-notes/*.md "$app/Contents/Resources/ReleaseNotes/"
 python3 scripts/configure-updates.py "$app/Contents/Info.plist"
 # Finder/launcher indexing can add these to the reused development bundle.
 # Clear only signing-incompatible presentation metadata, not quarantine flags.

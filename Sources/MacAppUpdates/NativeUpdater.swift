@@ -10,7 +10,18 @@ public final class NativeUpdater: NSObject, ObservableObject {
     @Published public private(set) var status = "Updates aren’t published yet."
     @Published public private(set) var lastChecked: Date?
     @Published public var automaticallyChecks = false {
-        didSet { controller?.updater.automaticallyChecksForUpdates = automaticallyChecks }
+        didSet {
+            guard let updater = controller?.updater, updater.automaticallyChecksForUpdates != automaticallyChecks else { return }
+            updater.automaticallyChecksForUpdates = automaticallyChecks
+            // Sparkle installs by itself only while it also checks by itself.
+            automaticallyInstalls = updater.automaticallyDownloadsUpdates
+        }
+    }
+    @Published public var automaticallyInstalls = false {
+        didSet {
+            guard let updater = controller?.updater, updater.automaticallyDownloadsUpdates != automaticallyInstalls else { return }
+            updater.automaticallyDownloadsUpdates = automaticallyInstalls
+        }
     }
     private var controller: SPUStandardUpdaterController?
     private var observations: [NSKeyValueObservation] = []
@@ -31,6 +42,7 @@ public final class NativeUpdater: NSObject, ObservableObject {
             isConfigured = true
             status = ""
             automaticallyChecks = controller.updater.automaticallyChecksForUpdates
+            automaticallyInstalls = controller.updater.automaticallyDownloadsUpdates
             observations = [
                 controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
                     DispatchQueue.main.async { self?.canCheck = updater.canCheckForUpdates }

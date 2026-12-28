@@ -10,4 +10,6 @@
 - Third number: fixes and polish. Second: new features. First: large redesign or breaking change.
 - After finishing work, compare with the last release tag. If a release is worthwhile, recommend it with version number and reason, then wait. Never raise the version, tag or publish without the user's OK.
 - "Just release the Mac version" means a quick macOS release with the third number raised.
+- All public texts (README, release notes, app): no em or en dashes, plain wording. Details: "Writing" in the `apple-release` skill.
+- Settings and About follow `references/app-settings.md` in that skill. New settings also need an entry in `SettingsFinder.swift` and a matching `.spot`.
 - Sparkle: key account `dynamite-updates`, feed `appcast.xml` on `main`. Never change the key, bundle ID or feed address. Publish the feed last.

@@ -10,6 +10,7 @@ struct DynamiteApp: App {
     var body: some Scene {
         Settings { EmptyView() }
             .commands {
+                CommandGroup(replacing: .appInfo) { Button("About Dynamite") { delegate.showAbout() } }
                 CommandGroup(replacing: .appSettings) {
                     Button("Settings") { delegate.showSettings() }
                         .keyboardShortcut(",", modifiers: .command)
@@ -232,6 +233,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startModelIfNeeded()
         showSettings()
     }
+    func showAbout() {
+        UserDefaults.standard.set(SettingsPage.about.rawValue, forKey: "settings.page")
+        showSettings()
+    }
     @objc func showSettings() {
         guard modelStarted else { showSetup(); return }
         if settingsWindow == nil {
@@ -239,20 +244,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             window.delegate = self
             window.title = "Dynamite Settings"
-            window.titleVisibility = .visible
-            window.titlebarAppearsTransparent = false
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.isOpaque = true
             window.backgroundColor = .windowBackgroundColor
-            window.toolbar = nil
+            // An empty toolbar gives the window buttons their usual room beside the sidebar.
+            window.toolbar = NSToolbar(identifier: "settings")
+            window.toolbarStyle = .unifiedCompact
+            window.titlebarSeparatorStyle = .none
             window.level = model.settings.preferences.keepSettingsOnTop ? .floating : .normal
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.contentMinSize = NSSize(width: 820, height: 400)
             window.contentMaxSize = NSSize(width: 1640, height: CGFloat.greatestFiniteMagnitude)
-            let hostingView = NSHostingView(rootView: SettingsView(model: model, settings: model.settings, mediaKeys: model.mediaKeys, loginItem: model.loginItem, wireless: model.wireless, bluetooth: model.bluetooth, clock: model.clock, focus: model.focus, airDrop: model.airDrop, onSetup: { [weak self] in self?.showSetup() }))
+            let sidebar = SettingsSidebarState()
+            let hostingView = NSHostingView(rootView: SettingsView(model: model, settings: model.settings, mediaKeys: model.mediaKeys, loginItem: model.loginItem, wireless: model.wireless, bluetooth: model.bluetooth, clock: model.clock, focus: model.focus, airDrop: model.airDrop, sidebar: sidebar, onSetup: { [weak self] in self?.showSetup() }))
             hostingView.sizingOptions = [.minSize, .maxSize]
             window.contentView = hostingView
             window.center()
+            window.setFrameAutosaveName("DynamiteSettings")
+            window.addTitlebarAccessoryViewController(SettingsSidebarToggle(state: sidebar))
             settingsWindow = window
         }
         model.refreshConnections()

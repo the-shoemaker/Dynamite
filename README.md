@@ -4,12 +4,12 @@
 
 **Dynamite shows volume, brightness, battery, Focus and other status changes in your Mac's notch.** On displays without a notch, it uses a small floating pill.
 
-[**Download 1.0.11**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
+[**Download 1.1.0**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
 Free and open source · Apple Silicon · macOS 14 or later, tested on macOS 27 · Signed and notarized by Apple
 
 ```sh
-brew install --cask the-shoemaker/tap/dynamite
+brew tap the-shoemaker/tap && brew install --cask the-shoemaker/tap/dynamite
 ```
 
 ## What you can do with it
@@ -46,7 +46,7 @@ Use the Homebrew command above, or install it yourself:
 2. Move **Dynamite.app** to **Applications** before you open it.
 3. Open it and follow the permission setup. You can change everything later in Settings → Integrations.
 
-**Updates:** use Check for Updates in About, or turn on automatic checks there. `brew upgrade --cask the-shoemaker/tap/dynamite` works too.
+**Updates:** choose Check Now in About, or turn on automatic checks and installation there. `brew upgrade --cask the-shoemaker/tap/dynamite` works too.
 
 Coming from 1.0.8 or older? macOS may ask for Accessibility and other permissions once more because the app's signature changed in 1.0.9. Your settings are kept.
 
@@ -86,18 +86,17 @@ A popup with a button, such as turning on Low Power Mode, always stays. The deta
 - **AirPods:** which battery values are available depends on the model and firmware.
 - **External displays:** brightness works with supported displays and compatible MonitorControl profiles. Other displays keep their normal handling.
 - **Internet status:** if your network blocks ping, Dynamite can show offline although the internet works. Choose another address in that case.
-- **Settings:** the toolbar can briefly show an extra button while the sidebar opens.
 - **Older macOS:** versions 14 to 26 are supported by the build but have not been tested.
 
 When you [report a problem](https://github.com/the-shoemaker/Dynamite/issues), please include your macOS version, Mac model, displays and the steps to repeat it. Remove private file names from screenshots.
 
 ## Resource use
 
-Dynamite waits for system events and does almost nothing in between. A development build of 1.0.11 used 38 seconds of CPU time in almost 11 hours on the development Mac, about 0.1% of one core, with 30 MB of memory. Your numbers depend on your Mac and the activities you use.
+Dynamite waits for system events and does almost nothing in between. A development build shortly before 1.1.0 used 38 seconds of CPU time in almost 11 hours on the development Mac, about 0.1% of one core, with 30 MB of memory. Your numbers depend on your Mac and the activities you use.
 
 Timers run only while you use the feature behind them: the internet check, a running Clock timer, a date and time schedule, and AirPods battery levels once a minute while a low-battery warning is on.
 
-If something seems off, About has a [12-hour performance test](docs/performance-diagnostic.md) that stays on your Mac. Past investigations are in [docs](docs).
+If something seems off, General in Settings has a [12-hour performance test](docs/performance-diagnostic.md) that stays on your Mac. Past investigations are in [docs](docs).
 
 ## Build from source
 

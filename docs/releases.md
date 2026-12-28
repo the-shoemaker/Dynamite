@@ -32,7 +32,7 @@ The GitHub release targets the full source commit SHA and includes `Dynamite-<bu
 `release.sh` needs the certificate on the Mac it runs on. When another Mac signs, the `apple-release` skill builds the pushed tag there:
 
 ```sh
-apple-release notarize --repo the-shoemaker/Dynamite --ref v1.0.11 --out dist --app out/Dynamite.app --build '
+apple-release notarize --repo the-shoemaker/Dynamite --ref v1.1.0 --out dist --app out/Dynamite.app --build '
   source scripts/release-config.sh
   DYNOMITE_BUILD_CACHE="$PWD/out-cache" DYNOMITE_BUILD_OUTPUT="$PWD/out" scripts/build.sh --no-install
   codesign --force --sign - out/Dynamite.app'

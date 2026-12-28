@@ -34,6 +34,7 @@ struct ShortcutsSettingsView: View {
                     .accessibilityLabel("Add shortcut")
                     .help("Add shortcut")
                 }
+                .spot("shortcut/add")
                 VStack(spacing: 0) {
                     if assigned.isEmpty {
                         Text("No shortcuts yet")
@@ -42,7 +43,7 @@ struct ShortcutsSettingsView: View {
                             .padding(14)
                     } else {
                         ForEach(Array(assigned.enumerated()), id: \.element) { index, feature in
-                            row(feature)
+                            row(feature).spot("shortcut/" + feature.rawValue, reach: 0)
                             if index < assigned.count - 1 { Divider().padding(.leading, 42) }
                         }
                     }

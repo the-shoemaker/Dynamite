@@ -11,11 +11,24 @@ ET.register_namespace("sparkle", SPARKLE)
 
 
 def notes_html(markdown):
-    """Release notes are a plain list of "- " points; show them in the update window."""
-    points = [line[2:].strip() for line in markdown.splitlines() if line.startswith("- ")]
-    if not points:
-        raise ValueError("Release notes need at least one \"- \" point")
-    return "<ul>" + "".join(f"<li>{html.escape(point, quote=False)}</li>" for point in points) + "</ul>"
+    """Show the "### Group" titles and "- " points of the release notes in the update window."""
+    parts, points = [], []
+
+    def flush():
+        if points:
+            parts.append("<ul>" + "".join(f"<li>{html.escape(point, quote=False)}</li>" for point in points) + "</ul>")
+            points.clear()
+
+    for line in markdown.splitlines():
+        if line.startswith("### "):
+            flush()
+            parts.append(f"<h3>{html.escape(line[4:].strip(), quote=False)}</h3>")
+        elif line.startswith("- "):
+            points.append(line[2:].strip())
+    flush()
+    if not any(part.startswith("<ul>") for part in parts):
+        raise ValueError('Release notes need at least one "- " point')
+    return "".join(parts)
 
 
 def merge(existing_path, prepared_path, version, build, download_url, notes_path):

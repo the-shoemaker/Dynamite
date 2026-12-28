@@ -1,0 +1,53 @@
+import Foundation
+
+/// One version's notes, read from `release-notes/<version>.md`. The same file
+/// is the GitHub release text, the update window and "What's New" in About.
+///
+///     <!-- 2026-12-28 | Headline -->
+///     ### New
+///     - A point
+public struct ReleaseNotes: Identifiable, Equatable {
+    public struct Group: Identifiable, Equatable {
+        public let title: String
+        public var points: [String]
+        public var id: String { title }
+    }
+    public let version: String
+    public let day: DateComponents?
+    public let headline: String?
+    public let groups: [Group]
+    public var id: String { version }
+
+    public init?(version: String, markdown: String) {
+        guard !version.isEmpty, version.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ Int($0) != nil }) else { return nil }
+        var day: DateComponents?
+        var headline: String?
+        var groups: [Group] = []
+        for line in markdown.components(separatedBy: .newlines).map({ $0.trimmingCharacters(in: .whitespaces) }) {
+            if line.hasPrefix("<!--"), line.hasSuffix("-->"), headline == nil {
+                let parts = line.dropFirst(4).dropLast(3).split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                let numbers = (parts.first ?? "").split(separator: "-").compactMap { Int($0) }
+                if numbers.count == 3 { day = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2]) }
+                if parts.count == 2 { headline = parts[1] }
+            } else if line.hasPrefix("### ") {
+                groups.append(Group(title: String(line.dropFirst(4)), points: []))
+            } else if line.hasPrefix("- ") {
+                if groups.isEmpty { groups.append(Group(title: "", points: [])) }
+                groups[groups.count - 1].points.append(String(line.dropFirst(2)))
+            }
+        }
+        groups.removeAll { $0.points.isEmpty }
+        guard !groups.isEmpty else { return nil }
+        self.version = version; self.day = day; self.headline = headline; self.groups = groups
+    }
+
+    /// Newest first. Unreadable files are left out.
+    public static func load(from directory: URL) -> [ReleaseNotes] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "md" }.compactMap { file in
+            (try? String(contentsOf: file, encoding: .utf8)).flatMap {
+                ReleaseNotes(version: file.deletingPathExtension().lastPathComponent, markdown: $0)
+            }
+        }.sorted { $0.version.compare($1.version, options: .numeric) == .orderedDescending }
+    }
+}
