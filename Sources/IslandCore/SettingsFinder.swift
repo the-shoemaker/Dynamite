@@ -53,6 +53,7 @@ public struct SettingsEntry: Identifiable, Equatable, Sendable {
         add(.general, "Open at login", "login", "start at login, autostart, launch at startup, start automatically, login items")
         add(.general, "Show in menu bar", "menubar", "menu bar icon, status icon, hide icon, tray")
         add(.general, "Keep settings on top", "ontop", "floating window, always on top, in front")
+        add(.general, "Show Welcome Again", "welcome", "setup assistant, first start, permissions, introduction, onboarding")
         add(.general, "Show activities on", "display", "display, screen, monitor, external display, which screen, pointer, notch")
         add(.general, "Pause all activities", "pause", "turn off, disable, stop, mute, do not disturb, resume, quiet")
         add(.general, "Performance test", "performance", "cpu, memory, diagnostics, slow, battery use, log files, debug, 12 hours")
@@ -90,7 +91,6 @@ public struct SettingsEntry: Identifiable, Equatable, Sendable {
         for feature in shortcuts { add(.shortcuts, feature.title + " shortcut", "shortcut/" + feature.rawValue, "hotkey, change shortcut, remove shortcut") }
 
         page(.integrations, "permissions, privacy, access, connections, status")
-        add(.integrations, "Open setup assistant…", "setup", "welcome, first start, permissions, onboarding")
         add(.integrations, "Accessibility", "accessibility", "permission, allow, access, keyboard, volume keys")
         add(.integrations, "Full Disk Access", "fulldisk", "permission, allow, access, focus")
         add(.integrations, "Downloads folder", "downloads", "permission, allow, access, airdrop, files")

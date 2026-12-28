@@ -1,0 +1,603 @@
+import SwiftUI
+import UserNotifications
+
+// Welcome, permissions, "please update" and big news: the same screens in every app, on Mac, iPhone and iPad.
+// Don't change this file inside an app. Change ~/.claude/skills/apple-release/assets/AppScreens.swift and copy it from there.
+// How to use it, and when to show what: references/app-screens.md in the same skill. Needs macOS 14 or iOS 17.
+//
+//     let screens = AppScreens(about: .init(
+//         id: "elyxar", name: "Elyxar", icon: Image(nsImage: NSApp.applicationIconImage),
+//         line: "Lyrics for whatever is playing, in any app.",
+//         points: [.init("music.note.list", "Works with any player", "Spotify, Apple Music, a browser tab.")],
+//         permissions: [.accessibility(reason: "Lets Elyxar press play and pause for you.")],
+//         update: { updater.checkForUpdates() }))
+//     screens.start(isNewUser: !usedBefore)   // once, when the app has finished launching
+//     screens.check()                         // when the user opens the app or its window
+//
+// iPhone and iPad also need `.appScreens(screens)` on the root view. On the Mac the screens open in a window of their own.
+
+// MARK: - What the app says about itself
+
+struct AppScreenPoint: Identifiable {
+    let symbol: String, title: String, text: String
+    var id: String { title }
+    init(_ symbol: String, _ title: String, _ text: String) { self.symbol = symbol; self.title = title; self.text = text }
+}
+
+enum AppPermissionStatus { case notAsked, allowed, denied, needsRestart }
+
+/// One permission. The app brings its own `status` and `request`, so this file never touches a camera or microphone interface
+/// an app doesn't use (Apple rejects apps that mention them without a reason).
+struct AppPermission: Identifiable {
+    let id: String, symbol: String, title: String, reason: String
+    var isOptional = false
+    /// Mac: the pane in System Settings, for example "Privacy_Microphone".
+    var pane: String?
+    let status: @MainActor () async -> AppPermissionStatus
+    /// Shows the system's own question.
+    let request: @MainActor () async -> Void
+
+    static func notifications(title: String = AppScreenWords.current.notifications, reason: String, isOptional: Bool = true) -> AppPermission {
+        AppPermission(id: "notifications", symbol: "bell.badge", title: title, reason: reason, isOptional: isOptional, pane: "Privacy_Notifications",
+            status: {
+                switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+                case .notDetermined: return .notAsked
+                case .denied: return .denied
+                default: return .allowed
+                }
+            },
+            request: { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) })
+    }
+
+    #if os(macOS)
+    static func accessibility(title: String = AppScreenWords.current.accessibility, reason: String, isOptional: Bool = false) -> AppPermission {
+        AppPermission(id: "accessibility", symbol: "accessibility", title: title, reason: reason, isOptional: isOptional, pane: "Privacy_Accessibility",
+            status: { AXIsProcessTrusted() ? .allowed : .notAsked },
+            request: { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) })
+    }
+    #endif
+}
+
+struct AppScreensAbout {
+    /// The app's name on nsbmedia.ch. Its messages are in https://nsbmedia.ch/assets/app-messages/<id>.json.
+    let id: String, name: String, icon: Image, line: String
+    var points: [AppScreenPoint] = []
+    var permissions: [AppPermission] = []
+    /// Mac: the app's own updater. iPhone and iPad: opens the App Store page.
+    let update: @MainActor () -> Void
+    /// False while an update or news would disturb: during a call, a recording, full screen, another sheet.
+    var mayShow: @MainActor () -> Bool = { true }
+    /// False if the user switched off automatic checks. Then nothing is fetched.
+    var mayFetch: @MainActor () -> Bool = { true }
+}
+
+// MARK: - What the server says
+
+/// Text in several languages: {"en": "...", "de": "..."}.
+struct AppMessageText: Decodable {
+    let all: [String: String]
+    init(from decoder: Decoder) throws { all = try decoder.singleValueContainer().decode([String: String].self) }
+    var text: String { all[AppScreenWords.language] ?? all["en"] ?? all.values.first ?? "" }
+}
+
+struct AppMessages: Decodable {
+    struct Update: Decodable {
+        /// Older versions are told once about the new one, and once more after two weeks.
+        let recommended: String?
+        /// Older versions are told on every launch. They can still be used.
+        let required: String?
+        /// The new version needs at least this system. Devices with an older one aren't asked.
+        let system: String?
+        let text: AppMessageText?
+    }
+    struct Point: Decodable { let symbol: String; let title: AppMessageText; let text: AppMessageText }
+    struct Link: Decodable { let title: AppMessageText; let url: URL }
+    struct News: Decodable, Identifiable {
+        let id: String
+        let platforms: [String]
+        /// First app version that has the feature, and the days on which the news is shown.
+        let since: String, from: String, until: String
+        let title: AppMessageText, text: AppMessageText
+        let image: String?, points: [Point]?, link: Link?
+    }
+
+    let update: [String: Update], news: [News]
+
+    private struct Maybe<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+    }
+    private enum Keys: CodingKey { case format, update, news }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        guard try c.decode(Int.self, forKey: .format) == 1 else { update = [:]; news = []; return }
+        // A mistake in one entry must not take the others with it.
+        update = ((try? c.decode([String: Maybe<Update>].self, forKey: .update)) ?? [:]).compactMapValues(\.value)
+        news = ((try? c.decode([Maybe<News>].self, forKey: .news)) ?? []).compactMap(\.value)
+    }
+
+    static let folder = URL(string: "https://nsbmedia.ch/assets/app-messages/")!
+    #if os(macOS)
+    static let platform = "mac"
+    #else
+    static let platform = "ios"
+    #endif
+
+    /// Messages may only lead to the user's own pages and to the App Store.
+    static func isOurs(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host()?.lowercased(), !url.path().contains("..") else { return false }
+        return host == "nsbmedia.ch" || host.hasSuffix(".nsbmedia.ch") || host == "apps.apple.com"
+            || host == "github.com" && url.path().hasPrefix("/the-shoemaker/")
+    }
+    /// 1.10 is newer than 1.9, and 2.0 is the same as 2.
+    static func isOlder(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l < r }
+        }
+        return false
+    }
+}
+
+// MARK: - Deciding what to show
+
+@MainActor
+final class AppScreens: ObservableObject {
+    enum Screen: Identifiable {
+        case welcome, permission(AppPermission), update(AppMessages.Update, required: Bool), news(AppMessages.News, picture: Image?)
+        var id: String {
+            switch self {
+            case .welcome: "welcome"
+            case .permission(let p): "permission " + p.id
+            case .update: "update"
+            case .news(let n, _): "news " + n.id
+            }
+        }
+    }
+
+    let about: AppScreensAbout
+    let version: String
+    @Published var screen: Screen? { didSet { if screen == nil, oldValue != nil { closed(); closed = {} } } }
+    private let defaults: UserDefaults, source: URL
+    private var closed: () -> Void = {}, isChecking = false, launchedNow = true
+    #if os(macOS)
+    private var window: AppScreensWindow?
+    #endif
+
+    /// `version`, `defaults` and `source` are there for tests.
+    init(about: AppScreensAbout, version: String? = nil, defaults: UserDefaults = .standard, source: URL? = nil) {
+        self.about = about; self.defaults = defaults
+        self.version = version ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        self.source = source ?? AppMessages.folder.appending(path: about.id + ".json")
+    }
+
+    /// Once per launch. `isNewUser` must be false for people who used the app before it had these screens.
+    func start(isNewUser: Bool, done: @escaping () -> Void = {}) {
+        guard !defaults.bool(forKey: "screens.welcomed") else { return }
+        defaults.set(true, forKey: "screens.welcomed")
+        guard isNewUser else { return }
+        // Everything is new to them. News starts with whatever comes after today.
+        defaults.set(Self.day(Date()), forKey: "screens.newsAfter")
+        defaults.set(Date(), forKey: "screens.checked")
+        show(.welcome, closed: done)
+    }
+
+    /// Asks for one permission at the moment it is needed, with the reason first.
+    func ask(for permission: AppPermission, done: @escaping (Bool) -> Void) {
+        Task {
+            if await permission.status() == .allowed { done(true); return }
+            show(.permission(permission)) { Task { done(await permission.status() == .allowed) } }
+        }
+    }
+
+    /// Looks for a message, once a day at most, and shows it if this is a good moment.
+    func check() {
+        let mustReturn = launchedNow && defaults.bool(forKey: "screens.required")
+        launchedNow = false
+        if let last = defaults.object(forKey: "screens.checked") as? Date, !mustReturn, abs(last.timeIntervalSinceNow) < 20 * 3600 { return }
+        guard !isChecking, screen == nil, about.mayFetch(), about.mayShow() else { return }
+        isChecking = true
+        Task {
+            defer { isChecking = false }
+            guard let messages = await fetch() else { return }
+            defaults.set(Date(), forKey: "screens.checked")
+            guard let next = choose(from: messages) else { return }
+            var ready = next
+            if case .news(let news, _) = next, let name = news.image { ready = .news(news, picture: await picture(name)) }
+            // Something else may have started while the network was slow. Then it waits for the next day.
+            guard screen == nil, about.mayShow() else { return }
+            remember(ready)
+            show(ready)
+        }
+    }
+
+    func show(_ screen: Screen, closed: @escaping () -> Void = {}) {
+        self.closed = closed
+        self.screen = screen
+        #if os(macOS)
+        window = AppScreensWindow(self, screen)
+        #endif
+    }
+
+    /// The message for this version, system and day, if there is one. Never more than one.
+    func choose(from messages: AppMessages, now: Date = Date(), platform: String = AppMessages.platform) -> Screen? {
+        if let u = messages.update[platform], u.system.map({ !AppMessages.isOlder(Self.system, than: $0) }) ?? true {
+            let required = u.required.map { AppMessages.isOlder(version, than: $0) } ?? false
+            defaults.set(required, forKey: "screens.required")
+            if required { return .update(u, required: true) }
+            if let new = u.recommended, AppMessages.isOlder(version, than: new) {
+                let shown = defaults.dictionary(forKey: "screens.updates")?[new] as? [Date] ?? []
+                if shown.isEmpty || shown.count == 1 && now.timeIntervalSince(shown[0]) > 14 * 86400 { return .update(u, required: false) }
+            }
+        } else { defaults.set(false, forKey: "screens.required") }
+        let today = Self.day(now), after = defaults.string(forKey: "screens.newsAfter") ?? "", seen = defaults.stringArray(forKey: "screens.news") ?? []
+        let fitting = messages.news.filter {
+            $0.platforms.contains(platform) && !AppMessages.isOlder(version, than: $0.since) && $0.from <= today && today <= $0.until
+                && $0.from > after && !seen.contains($0.id)
+        }
+        return fitting.max { $0.from < $1.from }.map { .news($0, picture: nil) }
+    }
+
+    private func remember(_ screen: Screen) {
+        switch screen {
+        case .update(let u, false):
+            guard let new = u.recommended else { return }
+            let shown = defaults.dictionary(forKey: "screens.updates")?[new] as? [Date] ?? []
+            defaults.set([new: shown + [Date()]], forKey: "screens.updates")
+        case .news(let n, _):
+            defaults.set((defaults.stringArray(forKey: "screens.news") ?? []) + [n.id], forKey: "screens.news")
+            // Older news that was missed isn't made up for.
+            defaults.set(n.from, forKey: "screens.newsAfter")
+        default: break
+        }
+    }
+
+    // MARK: Network: two plain files, no cookies, nothing about the user or the device
+
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 10; c.timeoutIntervalForResource = 20
+        c.httpShouldSetCookies = false; c.httpAdditionalHeaders = ["User-Agent": "AppMessages/1", "Accept-Language": "*"]
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: c)
+    }()
+
+    private func load(_ url: URL, limit: Int) async -> Data? {
+        if url.isFileURL { return try? Data(contentsOf: url) } // only from `source` in tests
+        guard let (data, answer) = try? await Self.session.data(from: url), let http = answer as? HTTPURLResponse,
+              http.statusCode == 200, http.url.map(AppMessages.isOurs) == true, data.count <= limit else { return nil }
+        return data
+    }
+    private func fetch() async -> AppMessages? {
+        guard let data = await load(source, limit: 100_000) else { return nil }
+        return try? JSONDecoder().decode(AppMessages.self, from: data)
+    }
+    func picture(_ name: String) async -> Image? {
+        guard !name.contains(".."), !name.contains(":"), !name.hasPrefix("/"),
+              let data = await load(source.deletingLastPathComponent().appending(path: name), limit: 3_000_000) else { return nil }
+        #if os(macOS)
+        return NSImage(data: data).map(Image.init(nsImage:))
+        #else
+        return UIImage(data: data).map(Image.init(uiImage:))
+        #endif
+    }
+
+    private static var system: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+    }
+    static func day(_ date: Date) -> String {
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+}
+
+// MARK: - Words
+
+/// English and German. An app with more languages sets `current` to its own words before it shows anything.
+struct AppScreenWords {
+    var welcome = "Welcome to %@", next = "Continue", start = "Get Started", done = "Done", later = "Not Now", close = "Close"
+    var setup = "Set up %@", setupLine = "You can change all of this later in the settings."
+    var allow = "Allow…", settings = "Open Settings", allowed = "Allowed", optional = "Optional", restart = "Restart App"
+    var denied = "This is switched off. You can turn it on in the system settings."
+    var notifications = "Notifications", accessibility = "Accessibility"
+    var update = "Update", updateTitle = "A new version is here", updateText = "Version %@ of %@ is ready."
+    var requiredTitle = "Please update %@", requiredText = "This version is out of date and may not work properly any more."
+
+    static let german = AppScreenWords(
+        welcome: "Willkommen bei %@", next: "Weiter", start: "Los geht’s", done: "Fertig", later: "Nicht jetzt", close: "Schliessen",
+        setup: "%@ einrichten", setupLine: "Das alles kannst du später in den Einstellungen ändern.",
+        allow: "Erlauben …", settings: "Einstellungen öffnen", allowed: "Erlaubt", optional: "Freiwillig", restart: "App neu starten",
+        denied: "Das ist ausgeschaltet. Du kannst es in den Systemeinstellungen einschalten.",
+        notifications: "Mitteilungen", accessibility: "Bedienungshilfen",
+        update: "Aktualisieren", updateTitle: "Es gibt eine neue Version", updateText: "Version %@ von %@ ist da.",
+        requiredTitle: "Bitte aktualisiere %@", requiredText: "Diese Version ist veraltet und funktioniert vielleicht nicht mehr richtig.")
+    /// The language the app itself runs in, so an English app never shows a German screen.
+    static let language = String((Bundle.main.preferredLocalizations.first ?? "en").prefix(2))
+    nonisolated(unsafe) static var current = language == "de" ? german : AppScreenWords()
+}
+
+// MARK: - The screens
+
+/// Follows the permissions while they are on screen, also after a visit to the system settings.
+@MainActor
+private final class PermissionList: ObservableObject {
+    let all: [AppPermission]
+    @Published var status: [String: AppPermissionStatus] = [:]
+    @Published private var asked: Set<String> = []
+    @Published var step = 0
+    init(_ all: [AppPermission]) { self.all = all }
+
+    func refresh() async { for p in all { let s = await p.status(); if status[p.id] != s { status[p.id] = s } } }
+    func follow() async { while !Task.isCancelled { await refresh(); try? await Task.sleep(for: .seconds(1)) } }
+    func ask(_ p: AppPermission) async { await p.request(); asked.insert(p.id); await refresh() }
+    /// The system asks only once. After that, only its settings help.
+    func needsSettings(_ p: AppPermission) -> Bool { status[p.id] == .denied || status[p.id] == .notAsked && asked.contains(p.id) }
+
+    static func openSettings(_ p: AppPermission) {
+        #if os(macOS)
+        let pane = p.id == "notifications" ? "com.apple.Notifications-Settings.extension" : "com.apple.preference.security?" + (p.pane ?? "")
+        if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
+        #else
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        #endif
+    }
+    #if os(macOS)
+    static func restart() {
+        let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, error in
+            if error == nil { DispatchQueue.main.async { NSApp.terminate(nil) } }
+        }
+    }
+    #endif
+}
+
+struct AppScreenView: View {
+    @ObservedObject var screens: AppScreens
+    let screen: AppScreens.Screen
+    @StateObject private var list: PermissionList
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var about: AppScreensAbout { screens.about }
+    private var words: AppScreenWords { .current }
+
+    init(screens: AppScreens, screen: AppScreens.Screen) {
+        self.screens = screens; self.screen = screen
+        if case .permission(let p) = screen { _list = StateObject(wrappedValue: PermissionList([p])) }
+        else { _list = StateObject(wrappedValue: PermissionList(screens.about.permissions)) }
+    }
+
+    var body: some View {
+        content.tint(.accentColor)
+            .task { if !list.all.isEmpty { await list.follow() } }
+    }
+    private func close() { screens.screen = nil }
+    private func go(to step: Int) { withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { list.step = step } }
+
+    @ViewBuilder private var content: some View {
+        switch screen {
+        case .welcome:
+            if list.step == 0 {
+                AppScreenPage(title: String(format: words.welcome, about.name), text: about.line, points: about.points) { AppScreenIcon(icon: about.icon) }
+                    buttons: { main(about.permissions.isEmpty ? words.start : words.next) { next(after: 0) } }
+            } else { setup }
+        case .permission(let p): onePermission(p, last: true) { close() }
+        case .update(let update, let required):
+            AppScreenPage(title: required ? String(format: words.requiredTitle, about.name) : words.updateTitle,
+                          text: update.text?.text ?? (required ? words.requiredText : String(format: words.updateText, update.recommended ?? "", about.name)), points: []) {
+                AppScreenIcon(icon: about.icon)
+            } buttons: {
+                main(words.update) { close(); about.update() }
+                second(words.later)
+            }
+        case .news(let news, let picture):
+            let link = news.link.flatMap { AppMessages.isOurs($0.url) ? $0 : nil }
+            AppScreenPage(title: news.title.text, text: news.text.text,
+                          points: (news.points ?? []).map { AppScreenPoint($0.symbol, $0.title.text, $0.text.text) }) {
+                if let picture {
+                    picture.resizable().scaledToFit().frame(maxHeight: 260).clipShape(.rect(cornerRadius: 16)).accessibilityHidden(true)
+                } else { AppScreenIcon(icon: about.icon) }
+            } buttons: {
+                if let link {
+                    main(link.title.text) { close(); openURL(link.url) }
+                    second(words.close)
+                } else { main(words.next) { close() } }
+            }
+        }
+    }
+
+    // MARK: Permissions
+
+    #if os(macOS)
+    private func next(after step: Int) { if step == 0, !list.all.isEmpty { go(to: 1) } else { close() } }
+
+    /// Mac: all of them on one page, because each one leads to the system settings and back.
+    private var setup: some View {
+        AppScreenPage(title: String(format: words.setup, about.name), text: words.setupLine, points: []) { EmptyView() } middle: {
+            VStack(spacing: 0) {
+                ForEach(list.all) { p in
+                    if p.id != list.all.first?.id { Divider().padding(.leading, 44) }
+                    row(p)
+                }
+            }
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+        } buttons: {
+            // Nobody gets stuck here: what's missing is asked for again where it is needed.
+            main(list.all.allSatisfy { list.status[$0.id] == .allowed } ? words.done : words.next) { close() }
+        }
+    }
+
+    private func row(_ p: AppPermission) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: p.symbol).font(.system(size: 17)).foregroundStyle(.tint).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(p.title).fontWeight(.medium)
+                    if p.isOptional { Text(words.optional).font(.caption).foregroundStyle(.secondary) }
+                }
+                Text(p.reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            switch list.status[p.id] {
+            case .allowed: Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.green).accessibilityLabel(words.allowed)
+            case .needsRestart: Button(words.restart) { PermissionList.restart() }
+            default:
+                if list.needsSettings(p) { Button(words.settings) { PermissionList.openSettings(p) } }
+                else { Button(words.allow) { Task { await list.ask(p) } } }
+            }
+        }
+        .padding(12)
+    }
+    #else
+    /// iPhone and iPad: one page per permission, and its only button leads to the system's question. Apple asks for this:
+    /// no "Allow" on our own page and no way around the question, where people can say no.
+    private func next(after step: Int) {
+        Task {
+            await list.refresh()
+            let open = list.all.indices.first { $0 >= step && list.status[list.all[$0].id] == .notAsked }
+            if let open { go(to: open + 1) } else { close() }
+        }
+    }
+    @ViewBuilder private var setup: some View {
+        let p = list.all[min(list.step, list.all.count) - 1]
+        onePermission(p, last: false) { next(after: list.step) }.id(p.id).transition(.opacity)
+    }
+    #endif
+
+    @ViewBuilder private func onePermission(_ p: AppPermission, last: Bool, then: @escaping () -> Void) -> some View {
+        let off = list.needsSettings(p)
+        AppScreenPage(title: p.title, text: last && off ? p.reason + "\n\n" + words.denied : p.reason, points: []) {
+            Image(systemName: p.symbol).font(.system(size: 64, weight: .medium)).foregroundStyle(.tint).frame(height: 110).accessibilityHidden(true)
+        } buttons: {
+            if last && list.status[p.id] == .allowed { main(words.done, action: then) }
+            else if last && off { main(words.settings) { PermissionList.openSettings(p) }; second(words.close) }
+            else { main(words.next) { Task { await list.ask(p); if !last || list.status[p.id] == .allowed { then() } } } }
+        }
+    }
+
+    // MARK: Buttons
+
+    private func main(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 4) }
+            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+    }
+    private func second(_ title: String) -> some View {
+        Button(action: close) { Text(title).frame(maxWidth: .infinity).padding(.vertical, 4).contentShape(.rect) }
+            .buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
+    }
+}
+
+/// The app's icon with a soft light in its own colours behind it, as at the top of About.
+private struct AppScreenIcon: View {
+    let icon: Image
+    var body: some View {
+        icon.resizable().scaledToFit().frame(width: 104, height: 104)
+            .background { icon.resizable().scaledToFit().frame(width: 190, height: 190).blur(radius: 50).opacity(0.45) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Every screen has this shape: picture, title, text, points, and the buttons at the bottom. Long text scrolls behind them.
+private struct AppScreenPage<Top: View, Middle: View, Buttons: View>: View {
+    let title: String, text: String, points: [AppScreenPoint]
+    @ViewBuilder var top: Top
+    @ViewBuilder var middle: Middle
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                top
+                VStack(spacing: 8) {
+                    Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    if !text.isEmpty { Text(text).font(.body).foregroundStyle(.secondary) }
+                }
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                if !points.isEmpty {
+                    VStack(alignment: .leading, spacing: 18) { ForEach(points) { point($0) } }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                middle
+            }
+            .frame(maxWidth: 440).padding(.horizontal, 28).padding(.top, 52).padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) { buttons }.frame(maxWidth: 360).padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 20)
+                .frame(maxWidth: .infinity).background(.background)
+        }
+    }
+
+    private func point(_ p: AppScreenPoint) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: p.symbol).font(.title2).foregroundStyle(.tint).frame(width: 34).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.title).font(.headline)
+                Text(p.text).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+extension AppScreenPage where Middle == EmptyView {
+    init(title: String, text: String, points: [AppScreenPoint], @ViewBuilder top: () -> Top, @ViewBuilder buttons: () -> Buttons) {
+        self.init(title: title, text: text, points: points, top: top, middle: { EmptyView() }, buttons: buttons)
+    }
+}
+
+// MARK: - Showing them
+
+#if os(macOS)
+/// One small window for all of them. Closing it with the red button is the same as "Not Now".
+@MainActor
+private final class AppScreensWindow: NSObject, NSWindowDelegate {
+    private let window: NSWindow
+    private weak var screens: AppScreens?
+    private var watch: Any?
+
+    init(_ screens: AppScreens, _ screen: AppScreens.Screen) {
+        self.screens = screens
+        let height: CGFloat = switch screen {
+        case .welcome: 600
+        case .news(let n, let picture): (picture == nil ? 420 : 560) + CGFloat(min(n.points?.count ?? 0, 3)) * 60
+        case .update, .permission: 420
+        }
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: height), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        super.init()
+        window.title = screens.about.name
+        window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
+        for button in [NSWindow.ButtonType.miniaturizeButton, .zoomButton] { window.standardWindowButton(button)?.isHidden = true }
+        window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: AppScreenView(screens: screens, screen: screen))
+        host.sizingOptions = []
+        window.contentView = host
+        window.delegate = self
+        window.center()
+        watch = screens.$screen.dropFirst().sink { [weak self] new in if new == nil { self?.window.close() } }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+    func windowWillClose(_ notification: Notification) {
+        watch = nil
+        if screens?.screen != nil { screens?.screen = nil }
+    }
+}
+#else
+extension View {
+    /// Once, on the root view.
+    func appScreens(_ screens: AppScreens) -> some View { modifier(AppScreensSheet(screens: screens)) }
+}
+private struct AppScreensSheet: ViewModifier {
+    @ObservedObject var screens: AppScreens
+    func body(content: Content) -> some View {
+        content.sheet(item: $screens.screen) { screen in
+            AppScreenView(screens: screens, screen: screen)
+                .interactiveDismissDisabled({ if case .welcome = screen { true } else { false } }())
+        }
+    }
+}
+#endif

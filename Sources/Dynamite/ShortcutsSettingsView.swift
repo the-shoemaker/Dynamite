@@ -18,6 +18,7 @@ struct ShortcutsSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                PageTitle(SettingsPage.shortcuts.title).padding(.horizontal, 6)
                 HStack {
                     Text("Activity shortcuts").font(.callout.weight(.semibold))
                     Spacer()
@@ -51,7 +52,7 @@ struct ShortcutsSettingsView: View {
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator.opacity(0.45)))
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
         }
         .onDisappear(perform: stopRecording)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stopRecording() }

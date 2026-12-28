@@ -18,7 +18,7 @@ struct SettingsView: View {
     @ObservedObject var focus: FocusMonitor
     @ObservedObject var airDrop: AirDropMonitor
     let sidebar: SettingsSidebarState
-    var onSetup: () -> Void = {}
+    var onWelcome: () -> Void = {}
     @ViewState<Feature> private var previewFeature = .volume
     @ViewState<Feature?> private var expanded: Feature?
     @ViewState<Set<String>> private var collapsedGroups = []
@@ -33,8 +33,7 @@ struct SettingsView: View {
 
     var body: some View {
         SettingsSplit(state: sidebar, page: $page) {
-            detail.modifier(SettingsScrollEdge())
-                .modifier(SettingsLanding(target: sidebar.search.target, page: page, reveal: reveal))
+            detail.modifier(SettingsLanding(target: sidebar.search.target, page: page, reveal: reveal))
         }
         .frame(minWidth: 820, maxWidth: 1640, minHeight: 400)
         .animation(nil, value: page)
@@ -63,11 +62,11 @@ struct SettingsView: View {
 
     @ViewBuilder private var detail: some View {
         switch page {
-        case .activities: activities.modifier(SettingsHeading(title: page.title))
+        case .activities: activities.pageTop(page.title)
         case .shortcuts: ShortcutsSettingsView(settings: settings, hotKeys: model.hotKeys, availableFeatures: availableFeatures)
-            .modifier(SettingsHeading(title: page.title))
-        case .general: general.modifier(SettingsHeading(title: page.title))
-        case .integrations: integrations.modifier(SettingsHeading(title: page.title))
+            .pageTop(page.title)
+        case .general: general.pageTop(page.title)
+        case .integrations: integrations.pageTop(page.title)
         case .about: AboutView(updater: model.updater, state: sidebar)
         }
     }
@@ -75,6 +74,7 @@ struct SettingsView: View {
     private var activities: some View {
         ScrollView {
             VStack(spacing: 16) {
+                PageTitle(SettingsPage.activities.title).padding(.horizontal, 6)
                 preview.spot("preview", reach: 0)
                 if !accessibilityAllowed && !settings.preferences.paused {
                     HStack(spacing: 12) {
@@ -306,9 +306,16 @@ struct SettingsView: View {
                     else { settings.preferences.lowThreshold = Int($0) }
                 })
     }
+    /// The page title shares the header of the first section. In a section of its own it turns the next header into small gray text.
+    private func firstHeader(_ page: SettingsPage, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            PageTitle(page.title)
+            Text(title)
+        }
+    }
     private var general: some View {
         Form {
-            Section("Startup and windows") {
+            Section {
                 Toggle("Open at login", isOn: Binding(get: { loginItem.enabled }, set: { loginItem.setEnabled($0) })).spot("login")
                 if let message = loginItem.message {
                     Text(message).font(.caption).foregroundStyle(.secondary)
@@ -316,7 +323,8 @@ struct SettingsView: View {
                 }
                 Toggle("Show in menu bar", isOn: $settings.preferences.showMenuBarIcon).spot("menubar")
                 Toggle("Keep settings on top", isOn: $settings.preferences.keepSettingsOnTop).spot("ontop")
-            }
+                Button("Show Welcome Again") { onWelcome() }.spot("welcome")
+            } header: { firstHeader(.general, "Startup and windows") }
             Section("Display") {
                 Picker("Show activities on", selection: $settings.preferences.placement) {
                     ForEach(DisplayPlacement.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -330,8 +338,7 @@ struct SettingsView: View {
     }
     private var integrations: some View {
         Form {
-            Section("Permissions") {
-                Button("Open setup assistant…") { onSetup() }.spot("setup")
+            Section {
                 PermissionRow(title: "Accessibility", symbol: "hand.raised", detail: "Volume and brightness keys, Caps Lock, and timer controls.",
                               status: accessibilityAllowed ? "Allowed" : "Needs access", granted: accessibilityAllowed) {
                     if accessibilityAllowed { openPrivacy("Privacy_Accessibility") }
@@ -341,7 +348,7 @@ struct SettingsView: View {
                               status: focusAccessStatus, granted: focusAccessStatus == "Allowed") { openFocusAccess() }.spot("fulldisk")
                 PermissionRow(title: "Downloads folder", symbol: "folder", detail: "For received AirDrop files and their Open actions.",
                               status: downloadsAccessStatus, granted: downloadsAccessStatus == "Allowed") { openPrivacy("Privacy_FilesAndFolders") }.spot("downloads")
-            }
+            } header: { firstHeader(.integrations, "Permissions") }
             Section {
                 if bluetooth.devices.isEmpty {
                     Label(settings.preferences.paused ? "Dynamite is paused" : "No connected Bluetooth devices", systemImage: "headphones")
@@ -470,16 +477,6 @@ private struct PreviewBackgroundSelector: NSViewRepresentable {
     }
 }
 
-
-private struct SettingsScrollEdge: ViewModifier {
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
-    }
-}
 
 private struct PerformanceTestRow: View {
     @ObservedObject var diagnostic: PerformanceDiagnostic

@@ -1,6 +1,31 @@
 import IslandCore
 import SwiftUI
 
+// The settings window: a sidebar that slides open and shut, can be resized, and has a search.
+//
+// To use it in another app, take this file, SettingsSearch.swift, PageTop.swift and IslandCore/SettingsFinder.swift.
+// (For the sliding alone, the `apple-release` skill has assets/SidebarSplit.swift.)
+//
+//     let sidebar = SettingsSidebarState()                      // one per window
+//     window.styleMask.insert(.fullSizeContentView)
+//     window.titleVisibility = .hidden
+//     window.titlebarAppearsTransparent = true
+//     window.titlebarSeparatorStyle = .none
+//     window.toolbar = NSToolbar(identifier: "settings")        // empty: only gives the window buttons room
+//     window.toolbarStyle = .unifiedCompact
+//     window.contentView = NSHostingView(rootView: SettingsView(sidebar: sidebar))
+//     window.addTitlebarAccessoryViewController(SettingsSidebarToggle(state: sidebar))
+//
+//     SettingsSplit(state: sidebar, page: $page) {              // in SettingsView; page is @AppStorage("settings.page")
+//         detail.modifier(SettingsLanding(target: sidebar.search.target, page: page, reveal: unfold))
+//     }
+//     .onAppear { sidebar.search.entries = { SettingsEntry.all(...) } }
+//
+// Change for the app: the pages (SettingsPage), what can be found (SettingsEntry.all) and AboutPage.
+// Each setting gets `.spot("name")` with the name it has in SettingsEntry.all.
+// Pages get their title and top edge from PageTop.swift.
+// NavigationSplitView isn't used: its button jumps to the far right while the sidebar opens in a narrow window.
+
 // Property-wrapper spelling avoids the newer SDK's optional State macro plugin.
 private typealias ViewState<Value> = SwiftUI.State<Value>
 
@@ -54,85 +79,6 @@ private struct SettingsSidebarRow: View {
         .background(.primary.opacity(selected ? 0.1 : hovering ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// The page title sits in the content, and rows fade out beneath it.
-struct SettingsHeading: ViewModifier {
-    let title: String
-    /// For a page that was opened from another one.
-    var back: (() -> Void)?
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 8) {
-                if let back {
-                    Button(action: back) {
-                        Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).keyboardShortcut("[").help("Back (⌘[)").accessibilityLabel("Back")
-                    .padding(.leading, -8)
-                }
-                Text(title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 26).padding(.bottom, 6)
-            .background { SettingsTopFade().padding(.bottom, -18).ignoresSafeArea(edges: .top) }
-        }
-    }
-}
-
-/// The window's own color, fading out downward.
-private struct SettingsTopFade: View {
-    var body: some View {
-        let base = Color(nsColor: .windowBackgroundColor)
-        LinearGradient(stops: [.init(color: base, location: 0), .init(color: base, location: 0.7),
-                               .init(color: base.opacity(0.5), location: 0.86), .init(color: base.opacity(0), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
-            .allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-/// Clear up to the top edge of the window. Only the first points scrolled bring in the
-/// background, so nothing runs through the window buttons, and it goes again at the top.
-struct SettingsClearTopScroll<Content: View>: View {
-    @ViewBuilder let content: Content
-    /// 0 at the top, 1 once scrolled. Stays put from then on, so scrolling itself redraws nothing.
-    @ViewState<CGFloat> private var shown = 0
-
-    var body: some View {
-        GeometryReader { outer in
-            ScrollView { content.modifier(OldScrollReader(top: outer.frame(in: .global).minY, shown: $shown)) }
-                .modifier(ScrollReader(shown: $shown))
-                .overlay(alignment: .top) {
-                    SettingsTopFade().frame(height: outer.safeAreaInsets.top + 14)
-                        .offset(y: -outer.safeAreaInsets.top).opacity(shown)
-                }
-        }
-    }
-}
-
-private func clearTopShare(_ y: CGFloat) -> CGFloat { min(max(y / 28, 0), 1) }
-
-private struct ScrollReader: ViewModifier {
-    @Binding var shown: CGFloat
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { clearTopShare($0.contentOffset.y + $0.contentInsets.top) } action: { _, value in shown = value }
-        } else { content }
-    }
-}
-
-/// macOS 14: where the content is, compared with where it starts.
-private struct OldScrollReader: ViewModifier {
-    let top: CGFloat
-    @Binding var shown: CGFloat
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) { content } else {
-            content.background { GeometryReader { inner in
-                Color.clear.onChange(of: clearTopShare(top - inner.frame(in: .global).minY)) { _, value in shown = value }
-            } }
-        }
     }
 }
 

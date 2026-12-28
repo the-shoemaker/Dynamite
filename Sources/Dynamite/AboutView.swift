@@ -30,7 +30,7 @@ struct AboutView: View {
     }
 
     private var main: some View {
-        SettingsClearTopScroll {
+        ScrollView {
             VStack(spacing: 30) {
                 header
                 VStack(spacing: 14) {
@@ -53,18 +53,28 @@ struct AboutView: View {
             .modifier(AboutColumn())
             .background(alignment: .top) { glow }
         }
+        .pageTop("About")
     }
 
     private func subpage(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        ScrollView { VStack(spacing: 14) { content() }.modifier(AboutColumn()) }
-            .modifier(SettingsHeading(title: title) { state.aboutPage = nil })
+        ScrollView { VStack(spacing: 14) { PageTitle(title); content() }.modifier(AboutColumn()) }
+            .pageTop(title)
+            // Stays in reach while the page scrolls, and clear of the window buttons once the sidebar is closed.
+            .overlay(alignment: .topLeading) {
+                Button { state.aboutPage = nil } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).keyboardShortcut("[").help("Back (⌘[)").accessibilityLabel("Back")
+                .padding(.leading, state.isOpen ? 14 : 128).frame(height: 40).ignoresSafeArea(.container, edges: .top)
+            }
     }
 
     private var header: some View {
         VStack(spacing: 5) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 116, height: 116)
                 .shadow(color: .black.opacity(0.22), radius: 18, y: 9).padding(.bottom, 10).accessibilityHidden(true)
-            Text("Dynamite").font(.system(size: 28, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Text("Dynamite").font(.system(size: 28, weight: .bold)).accessibilityAddTraits(.isHeader).pageTopMarker()
             Text("Version \(version)").font(.system(size: 15, weight: .medium)).monospacedDigit().textSelection(.enabled).help("Build \(build)")
             if let release = releases.first(where: { $0.version == version }), let date = release.dateText {
                 Text("Released \(date)").font(.system(size: 13)).foregroundStyle(.secondary)
@@ -214,7 +224,7 @@ private extension ReleaseNotes.Group {
 private struct PrivacyText: View {
     private static let parts = [
         ("On this Mac", "Dynamite has no account, no analytics and no tracking. Your settings stay on this Mac, and so do the files of a performance test."),
-        ("On the network", "Dynamite uses the network for two things. While Internet offline or online is on, it pings 9.9.9.9 (Quad9), or the address you enter, to notice when the connection drops. And it asks GitHub for new versions when you check, or by itself if you turn that on under Updates."),
+        ("On the network", "While Internet offline or online is on, it pings 9.9.9.9 (Quad9), or the address you enter, to notice when the connection drops. It asks GitHub for new versions when you check, or by itself if you turn on Check automatically. Only then it also looks for notices on nsbmedia.ch when you open the settings or the menu, normally once a day. The server sees your IP address and the name of the file, and nothing about you or your Mac."),
         ("What it reads", "It reacts to the volume, brightness, keyboard light and Caps Lock keys, and doesn’t see what you type. It checks whether the microphone is muted and never records sound. With your permission it reads the current Focus, and looks in Downloads for files that arrive by AirDrop.")
     ]
     var body: some View {

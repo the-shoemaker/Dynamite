@@ -19,13 +19,17 @@ struct DynamiteApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = AppModel()
     private var modelStarted = false
     private let notchMenu = NotchMenuMonitor()
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
-    private var setupWindow: NSWindow?
+    /// Welcome, permissions, and update notices or news from the server.
+    private lazy var screens = AppScreens(about: .dynamite(
+        mayFetch: { [weak self] in self?.model.updater.automaticallyChecks == true },
+        update: { [weak self] in self?.model.updater.checkForUpdates() }))
+    private var screensSubscription: AnyCancellable?
     private var preferencesSubscription: AnyCancellable?
     private var statusMenuPending: UUID?
     private var statusMenuCancellationMonitors: [Any] = []
@@ -80,8 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateMenuVisibility(model.settings.preferences.showMenuBarIcon)
         preferencesSubscription = model.settings.$preferences.sink { [weak self] preferences in
             self?.updateMenuVisibility(preferences.showMenuBarIcon)
-            let level: NSWindow.Level = preferences.keepSettingsOnTop ? .floating : .normal
-            if self?.settingsWindow?.level != level { self?.settingsWindow?.level = level }
+            self?.updateSettingsLevel(onTop: preferences.keepSettingsOnTop, screenOpen: self?.screens.screen != nil)
+        }
+        // Settings that stay on top would cover the welcome.
+        screensSubscription = screens.$screen.sink { [weak self] screen in
+            guard let self else { return }
+            self.updateSettingsLevel(onTop: self.model.settings.preferences.keepSettingsOnTop, screenOpen: screen != nil)
         }
         notchMenu.makeMenu = { [weak self] completion in
             guard let self else { completion(NSMenu()); return }
@@ -89,17 +97,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notchMenu.activityContains = { [weak self] point in self?.model.island.containsActivity(at: point) ?? false }
         notchMenu.start()
-        if !UserDefaults.standard.bool(forKey: "hasLaunched") {
-            showSetup()
-        } else {
+        screens.start(isNewUser: !UserDefaults.standard.bool(forKey: "hasLaunched")) { [weak self] in self?.finishWelcome() }
+        // The activities wait for the end of the welcome, because they make macOS ask for access.
+        if screens.screen == nil {
+            UserDefaults.standard.set(true, forKey: "hasLaunched")
             startModelIfNeeded()
-            if CommandLine.arguments.contains("--setup") { showSetup() }
+            if CommandLine.arguments.contains("--setup") { screens.show(.welcome) }
             else if CommandLine.arguments.contains("--settings") { showSettings() }
         }
         if let argument = CommandLine.arguments.first(where: { $0.hasPrefix("--preview=") }),
            let feature = Feature(rawValue: String(argument.dropFirst("--preview=".count))) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.model.preview(feature) }
         }
+    }
+    private func updateSettingsLevel(onTop: Bool, screenOpen: Bool) {
+        let level: NSWindow.Level = onTop && !screenOpen ? .floating : .normal
+        if let settingsWindow, settingsWindow.level != level { settingsWindow.level = level }
     }
     private func updateMenuVisibility(_ visible: Bool) {
         if visible && statusItem == nil { setupMenu() }
@@ -153,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
-            self?.cancelPendingStatusMenu()
+            MainActor.assumeIsolated { self?.cancelPendingStatusMenu() }
         }
         prepareMenu { [weak self, weak sender] menu in
             guard let self, self.statusMenuPending == token else { return }
@@ -205,31 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modelStarted = true
         model.start()
     }
-    @objc func showSetup() {
-        if setupWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 440),
-                styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "Permission setup"
-            window.level = .floating
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            let hostingView = NSHostingView(rootView: SetupView(loginItem: model.loginItem) { [weak self] in
-                self?.finishSetup()
-            })
-            hostingView.sizingOptions = [.minSize, .intrinsicContentSize]
-            window.contentView = hostingView
-            window.setContentSize(hostingView.fittingSize)
-            window.center()
-            setupWindow = window
-        }
-        setupWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-    private func finishSetup() {
+    private func finishWelcome() {
         UserDefaults.standard.set(true, forKey: "hasLaunched")
-        setupWindow?.orderOut(nil)
-        setupWindow?.contentView = nil
-        setupWindow = nil
         startModelIfNeeded()
         showSettings()
     }
@@ -238,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showSettings()
     }
     @objc func showSettings() {
-        guard modelStarted else { showSetup(); return }
+        guard modelStarted else { NSApp.activate(ignoringOtherApps: true); return }
         if settingsWindow == nil {
             let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 740),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -252,23 +242,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.toolbar = NSToolbar(identifier: "settings")
             window.toolbarStyle = .unifiedCompact
             window.titlebarSeparatorStyle = .none
-            window.level = model.settings.preferences.keepSettingsOnTop ? .floating : .normal
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.contentMinSize = NSSize(width: 820, height: 400)
             window.contentMaxSize = NSSize(width: 1640, height: CGFloat.greatestFiniteMagnitude)
             let sidebar = SettingsSidebarState()
-            let hostingView = NSHostingView(rootView: SettingsView(model: model, settings: model.settings, mediaKeys: model.mediaKeys, loginItem: model.loginItem, wireless: model.wireless, bluetooth: model.bluetooth, clock: model.clock, focus: model.focus, airDrop: model.airDrop, sidebar: sidebar, onSetup: { [weak self] in self?.showSetup() }))
+            let hostingView = NSHostingView(rootView: SettingsView(model: model, settings: model.settings, mediaKeys: model.mediaKeys, loginItem: model.loginItem, wireless: model.wireless, bluetooth: model.bluetooth, clock: model.clock, focus: model.focus, airDrop: model.airDrop, sidebar: sidebar, onWelcome: { [weak self] in self?.screens.show(.welcome) }))
             hostingView.sizingOptions = [.minSize, .maxSize]
             window.contentView = hostingView
             window.center()
             window.setFrameAutosaveName("DynamiteSettings")
             window.addTitlebarAccessoryViewController(SettingsSidebarToggle(state: sidebar))
             settingsWindow = window
+            updateSettingsLevel(onTop: model.settings.preferences.keepSettingsOnTop, screenOpen: screens.screen != nil)
         }
         model.refreshConnections()
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        screens.check()
     }
     @objc private func toggleClockTimer(_ sender: NSMenuItem) {
         guard let expected = sender.representedObject as? ClockReading else { return }
@@ -300,20 +291,16 @@ extension AppDelegate: NSMenuDelegate {
         menu.items.first(where: { $0.action == #selector(togglePause) })?.title =
             model.settings.preferences.paused ? "Resume island" : "Pause island"
     }
+    /// Once the menu is gone, so nothing opens on top of it.
+    func menuDidClose(_ menu: NSMenu) {
+        DispatchQueue.main.async { [weak self] in self?.screens.check() }
+    }
 }
 
 // Release the settings view tree while the menu bar app is idle.
 extension AppDelegate: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        if window === setupWindow {
-            window.contentView = nil
-            setupWindow = nil
-            // Closing setup leaves it available on next launch; no permissions
-            // or optional login registration are silently accepted.
-            startModelIfNeeded()
-            return
-        }
         guard window === settingsWindow else { return }
         window.contentView = nil
         settingsWindow = nil

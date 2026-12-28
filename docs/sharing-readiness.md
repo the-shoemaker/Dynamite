@@ -14,9 +14,9 @@ Apple references: [Developer ID](https://developer.apple.com/developer-id/), [di
 
 ## Permissions and setup
 
-First launch presents an assistant before starting integration providers. Accessibility enables keyboard replacement, Caps Lock, and UI controls. Full Disk Access is optional for Focus; the assistant explains that macOS grants broader access. Downloads access is optional for AirDrop receipts. Access is checked on entry, explicit retry, and returning from System Settings, with no ongoing polling. macOS owns the separate permission dialogs; the assistant cannot grant them itself. Bluetooth permission can also be requested by macOS when that integration starts.
+First launch presents a welcome and a permissions page before starting integration providers. Accessibility enables keyboard replacement, Caps Lock, and UI controls. Full Disk Access is optional for Focus; the page explains that macOS grants broader access. Downloads access is optional for AirDrop receipts. Access is checked on entry, explicit retry, and returning from System Settings, with no ongoing polling. macOS owns the separate permission dialogs; the page cannot grant them itself. Bluetooth permission can also be requested by macOS when that integration starts.
 
-Start is enabled with Accessibility; Set up later permits limited use. Optional access is not a universal readiness check: a readable Focus file, for example, does not prove every private integration works. Open at login is opt-in and uses the actual SMAppService status; pending system approval is shown. Existing installations retain settings and are not forced through setup. Reopen the assistant from Integrations. Closing the assistant leaves it available next launch.
+Optional access is not a universal readiness check: a readable Focus file, for example, does not prove every private integration works. Open at login is opt-in and uses the actual SMAppService status; pending system approval is shown. Existing installations retain settings and are not forced through setup. Settings → General → Show Welcome Again opens it later.
 
 ## Portability boundaries
 
