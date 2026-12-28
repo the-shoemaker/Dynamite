@@ -24,6 +24,8 @@ export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
 build_flags=(--build-system native -c release --disable-sandbox --scratch-path "$build_cache"
     --cache-path "$build_cache/package-cache" --config-path "$build_cache/package-config"
     --security-path "$build_cache/package-security" --disable-dependency-cache --disable-index-store
+    # Sparkle is public. Looking for a GitHub login can wait forever on a password dialog.
+    --disable-keychain
     -Xswiftc -module-cache-path -Xswiftc "$CLANG_MODULE_CACHE_PATH")
 swift build "${build_flags[@]}"
 app="${DYNOMITE_BUILD_OUTPUT:-${PWD}/build}/Dynamite.app"
