@@ -4,6 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.2.0</title>
+      <pubDate>Mon, 28 Dec 2026 06:41:44 +0100</pubDate>
+      <sparkle:version>22</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.2.0/Dynamite-22.zip" length="3275810" type="application/octet-stream" sparkle:edSignature="xitGiIJqAvR/9LYLkXgPmgQhkGiKw3ZUC9TV0VYi65vnE/qfqx282/oFpCJ0gzDpBgAUr3eWECuYIrQZAx0lDA=="></enclosure>
+      <description xml:lang="en">&lt;h3&gt;New&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Dynamite speaks German. It follows the language of your Mac.&lt;/li&gt;&lt;li&gt;The welcome explains what each permission is for before macOS asks. You can open it again from General.&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Better&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Settings and About have a new, calmer look. Quit is right below the version.&lt;/li&gt;&lt;li&gt;Search leads to the exact row and highlights it, and tells you which activity a setting belongs to.&lt;/li&gt;&lt;li&gt;About links to the full privacy policy.&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Fixed&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Clock timers can also be controlled when your Mac isn’t set to English.&lt;/li&gt;&lt;li&gt;The empty band at the top of Settings is gone.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;When upgrading from a version before 1.0.9, macOS may ask you to grant Accessibility and other permissions again. Settings are preserved.&lt;/p&gt;</description>
+      <description xml:lang="de">&lt;h3&gt;Neu&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Dynamite spricht Deutsch. Es richtet sich nach der Sprache deines Mac.&lt;/li&gt;&lt;li&gt;Das Willkommen erklärt, wofür jede Berechtigung da ist, bevor macOS danach fragt. Unter «Allgemein» kannst du es nochmals öffnen.&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Besser&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Einstellungen und «Über» sehen neu und ruhiger aus. «Beenden» ist direkt unter der Version.&lt;/li&gt;&lt;li&gt;Die Suche führt genau zur richtigen Zeile, hebt sie hervor und sagt dir, zu welcher Aktivität sie gehört.&lt;/li&gt;&lt;li&gt;«Über» führt zur vollständigen Datenschutzerklärung.&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Behoben&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Timer der Uhr lassen sich auch steuern, wenn dein Mac nicht auf Englisch eingestellt ist.&lt;/li&gt;&lt;li&gt;Der leere Streifen oben in den Einstellungen ist weg.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Kommst du von einer Version vor 1.0.9, fragt macOS vielleicht nochmals nach Bedienungshilfen und anderen Rechten. Deine Einstellungen bleiben.&lt;/p&gt;</description>
+    </item>
+    <item>
       <title>1.1.0</title>
       <pubDate>Mon, 28 Dec 2026 04:00:24 +0100</pubDate>
       <sparkle:version>21</sparkle:version>
@@ -105,6 +116,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wYFa6MNMrFzfRyuBqaGevvR05CABUjXUARm0gd1zl/Ss52ACDeyd9Cfl1bOdjncUl6sEaOInR20nILPrmkiDAQ==
-length: 11456
+edSignature: ztlnVXwPNeUM0HYklbWJRACqkt2Gs4pWLTJx4kW39DJebw24u98tlosyBFY/yFhY+lhyGH0d37IkDs3LsmuLCg==
+length: 14193
 -->
