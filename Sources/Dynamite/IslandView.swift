@@ -126,7 +126,7 @@ struct IslandSurface: View {
                     }
 
                     if let date = activity.dateTime {
-                        timePart(ActivityDateTime(date).date)
+                        timePart(PartDate.short(date))
                     } else if activity.displaysProgressBar || activity.displaysAirPodsCase {
                         if let seconds = activity.remainingSeconds {
                             timerText(seconds)
@@ -163,7 +163,7 @@ struct IslandSurface: View {
                 ZStack(alignment: .trailing) {
                 if let date = activity.dateTime {
                     HStack(spacing: 6) {
-                        timePart(ActivityDateTime(date).time)
+                        timePart(PartDate.time(date))
                         Image(systemName: "clock")
                             .font(.system(size: 14, weight: .semibold)).frame(width: 22)
                     }
@@ -184,20 +184,8 @@ struct IslandSurface: View {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     if let seconds = activity.remainingSeconds {
                         timerText(seconds)
-                    } else if activity.feature == .airDrop {
-                        Text("Received").font(.system(size: 11, weight: .medium)).fixedSize()
-                    } else if activity.feature == .focus {
-                        Text(activity.isActive ? "On" : "Off").font(.system(size: 12, weight: .semibold)).contentTransition(.opacity)
-                    } else if activity.feature == .capsLock {
-                        Text(activity.isActive ? "Active" : "Off").font(.system(size: 12, weight: .semibold)).fixedSize()
-                    } else if activity.feature == .microphoneMute {
-                        Text(activity.isActive ? "Unmuted" : "Muted").font(.system(size: 11, weight: .semibold)).fixedSize()
-                    } else if [.internetOffline, .internetOnline].contains(activity.feature) {
-                        Text(activity.feature == .internetOffline ? "Offline" : "Online").font(.system(size: 11, weight: .semibold)).fixedSize()
-                    } else if [.hotspot, .wifi, .bluetooth].contains(activity.feature) {
-                        Text("Connected").font(.system(size: 11, weight: .medium)).fixedSize()
-                    } else if activity.feature == .airPods && !activity.showsPercentage {
-                        Text("Connected").font(.system(size: 11, weight: .medium)).fixedSize()
+                    } else if let word = IslandLayout.word(activity) {
+                        Text(word.text).font(.system(size: word.size, weight: word.isBold ? .semibold : .medium)).fixedSize().contentTransition(.opacity)
                     } else {
                         percentage(activity.percentageLabel, value: activity.percentage)
                     }
@@ -251,15 +239,29 @@ struct IslandSurface: View {
     }
     private var accessibilitySummary: String {
         if let date = activity.dateTime {
-            return date.formatted(date: .complete, time: .shortened)
+            return PartDate.weekday(date, long: true) + ", " + PartDate.time(date)
         }
-        if activity.feature == .keyboardBrightness { return "\(activity.label), \(activity.percentageLabel) percent" }
+        if activity.feature == .keyboardBrightness { return String(localized: "\(activity.label), \(activity.percentageLabel) percent") }
         if activity.displaysAirPodsCase, let level = activity.caseBatteryPercentage {
-            let earbuds = activity.showsPercentage ? "\(activity.value) percent" : "battery unavailable"
-            return "AirPods, \(earbuds), case \(level) percent"
+            let earbuds = activity.showsPercentage ? String(localized: "\(activity.value) percent") : String(localized: "battery unavailable")
+            return String(localized: "AirPods, \(earbuds), case \(level) percent")
         }
-        if activity.feature == .capsLock { return activity.isActive ? "Caps Lock active" : "Caps Lock off" }
-        return activity.remainingSeconds.map { "Timer, \(ClockReading.formatted($0)), \(activity.isActive ? "running" : "paused")" } ?? (activity.feature == .microphoneMute ? "Microphone \(activity.isActive ? "unmuted" : "muted")" : [.internetOffline, .internetOnline].contains(activity.feature) ? activity.feature.title : activity.feature == .focus ? "\(activity.label) \(activity.isActive ? "on" : "off")" : activity.feature == .airDrop ? "AirDrop received" : ([.hotspot, .wifi, .bluetooth].contains(activity.feature) || !activity.showsPercentage) ? "\(activity.label) connected" : "\(activity.label), \(activity.value) percent\(activity.isBoosted ? ", Vivid extra brightness" : "")")
+        if let seconds = activity.remainingSeconds {
+            let time = ClockReading.formatted(seconds)
+            return activity.isActive ? String(localized: "Timer, \(time), running") : String(localized: "Timer, \(time), paused")
+        }
+        switch activity.feature {
+        case .capsLock: return activity.isActive ? String(localized: "Caps Lock active") : String(localized: "Caps Lock off")
+        case .microphoneMute: return activity.isActive ? String(localized: "Microphone unmuted") : String(localized: "Microphone muted")
+        case .internetOffline, .internetOnline: return activity.feature.title
+        case .focus: return activity.isActive ? String(localized: "\(activity.label) on") : String(localized: "\(activity.label) off")
+        case .airDrop: return String(localized: "AirDrop received")
+        case .hotspot, .wifi, .bluetooth: return String(localized: "\(activity.label) connected")
+        default: break
+        }
+        guard activity.showsPercentage else { return String(localized: "\(activity.label) connected") }
+        let level = String(localized: "\(activity.label), \(String(activity.value)) percent")
+        return activity.isBoosted ? level + ", " + String(localized: "Vivid extra brightness") : level
     }
     private func timerText(_ seconds: Int) -> some View {
         Text(ClockReading.formatted(seconds))
@@ -336,8 +338,49 @@ enum IslandLayout {
     static func showsLabel(_ activity: Activity, geometry: IslandGeometry) -> Bool {
         !geometry.isNotched && !activity.displaysProgressBar && !activity.displaysAirPodsCase && activity.feature != .volume && activity.feature != .brightness && activity.feature != .keyboardBrightness && activity.feature != .capsLock && activity.feature != .clockTimer && activity.feature != .microphoneMute && activity.feature != .airDrop && activity.feature != .dateTime
     }
+    /// The word on the right side, for activities without a number.
+    static func word(_ activity: Activity) -> (text: String, size: Double, isBold: Bool)? {
+        switch activity.feature {
+        case .airDrop: return (String(localized: "Received"), 11, false)
+        case .focus: return (activity.isActive ? String(localized: "On") : String(localized: "Off"), 12, true)
+        case .capsLock: return (activity.isActive ? String(localized: "Active") : String(localized: "Off"), 12, true)
+        case .microphoneMute: return (activity.isActive ? String(localized: "Unmuted") : String(localized: "Muted"), 11, true)
+        case .internetOffline: return (String(localized: "Offline"), 11, true)
+        case .internetOnline: return (String(localized: "Online"), 11, true)
+        case .hotspot, .wifi, .bluetooth: return (String(localized: "Connected"), 11, false)
+        case .airPods where !activity.showsPercentage: return (String(localized: "Connected"), 11, false)
+        default: return nil
+        }
+    }
+    // Layout runs for every frame of an animation, so what was measured is kept. There are only these few words.
+    private static var wordWidths: [String: Double] = [:]
+    private static func width(of word: (text: String, size: Double, isBold: Bool)) -> Double {
+        if let known = wordWidths[word.text] { return known }
+        let font = NSFont.systemFont(ofSize: word.size, weight: word.isBold ? .semibold : .medium)
+        let width = ceil((word.text as NSString).size(withAttributes: [.font: font]).width)
+        wordWidths[word.text] = width
+        return width
+    }
+    private static var lastDate: (date: Date, width: Double)?
+    private static func dateTextWidth(_ date: Date) -> Double {
+        if let lastDate, lastDate.date == date { return lastDate.width }
+        let width = [PartDate.short(date), PartDate.time(date)].map { ceil(($0 as NSString).size(withAttributes: [.font: timerFont]).width) }.max() ?? 0
+        lastDate = (date, width)
+        return width
+    }
+    /// Wide enough for the word in every language.
     static func widths(_ activity: Activity, geometry: IslandGeometry) -> (left: Double, right: Double) {
-        if activity.feature == .dateTime { return geometry.isNotched ? (116, 116) : (91, 91) }
+        let usual = usualWidths(activity, geometry: geometry)
+        guard activity.dateTime == nil, !activity.displaysProgressBar, let word = word(activity) else { return usual }
+        let needed = width(of: word) + 27
+        return geometry.isNotched ? (max(usual.left, needed), max(usual.right, needed)) : (usual.left, max(usual.right, needed))
+    }
+    private static func usualWidths(_ activity: Activity, geometry: IslandGeometry) -> (left: Double, right: Double) {
+        if let date = activity.dateTime {
+            // "10:05 PM" needs more room than "14:05".
+            let text = dateTextWidth(date), wing = geometry.isNotched ? max(116, text + 57) : max(91, text + 54)
+            return (wing, wing)
+        }
         if activity.displaysProgressBar {
             let timeWidth = activity.remainingSeconds.map {
                 ceil((ClockReading.formatted($0) as NSString).size(withAttributes: [.font: timerFont]).width)

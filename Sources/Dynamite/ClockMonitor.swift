@@ -385,7 +385,7 @@ final class ClockMonitor: ObservableObject {
         return result as? T
     }
     private func sample(_ pid: pid_t) -> (reading: ClockReading?, pause: AXUIElement?, cancel: AXUIElement?, idle: Bool) {
-        if let cachedStart, (attribute(cachedStart, kAXDescriptionAttribute) as String?) == "Start" {
+        if let cachedStart, (attribute(cachedStart, kAXDescriptionAttribute) as String?).flatMap(ClockWords.button) == .start {
             return (nil, nil, nil, true)
         }
         cachedStart = nil
@@ -393,9 +393,9 @@ final class ClockMonitor: ObservableObject {
            (attribute(cached.selected, kAXSelectedAttribute) as Bool?) == true,
            let time: String = attribute(cached.time, kAXDescriptionAttribute),
            let remaining = ClockReading.seconds(time),
-           let state: String = attribute(cached.pause, kAXDescriptionAttribute),
-           ["Pause", "Resume"].contains(state) {
-            return (ClockReading(identifier: cached.identifier, remaining: remaining, paused: state == "Resume"), cached.pause, cached.cancel, false)
+           let state = (attribute(cached.pause, kAXDescriptionAttribute) as String?).flatMap(ClockWords.button),
+           state == .pause || state == .resume {
+            return (ClockReading(identifier: cached.identifier, remaining: remaining, paused: state == .resume), cached.pause, cached.cancel, false)
         }
         cachedNodes = nil
         let app = AXUIElementCreateApplication(pid)
@@ -418,9 +418,12 @@ final class ClockMonitor: ObservableObject {
             let id: String = attribute(node, kAXIdentifierAttribute) ?? ""
             let description: String = attribute(node, kAXDescriptionAttribute) ?? attribute(node, kAXTitleAttribute) ?? ""
             if id == "PauseResumeButton" {
-                if description == "Start" { showsStart = true; cachedStart = node }
-                if description == "Resume" { paused = true }
-                if description == "Pause" { paused = false }
+                switch ClockWords.button(description) {
+                case .start?: showsStart = true; cachedStart = node
+                case .resume?: paused = true
+                case .pause?: paused = false
+                default: break
+                }
                 pauseButton = node
             }
             if id == "CancelButton" { cancelButton = node }

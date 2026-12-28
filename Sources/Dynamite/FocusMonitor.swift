@@ -79,12 +79,12 @@ final class FocusMonitor: ObservableObject {
     }
     private static func activity(identifier: String, active: Bool) -> Activity {
         let known: [String: (String, String)] = [
-            "com.apple.donotdisturb.mode.default": ("Do Not Disturb", "moon.fill"),
-            "com.apple.focus.work": ("Work", "briefcase.fill"),
-            "com.apple.focus.personal": ("Personal", "person.fill"),
-            "com.apple.sleep.sleep-mode": ("Sleep", "bed.double.fill")
+            "com.apple.donotdisturb.mode.default": (String(localized: "Do Not Disturb"), "moon.fill"),
+            "com.apple.focus.work": (String(localized: "Work"), "briefcase.fill"),
+            "com.apple.focus.personal": (String(localized: "Personal"), "person.fill"),
+            "com.apple.sleep.sleep-mode": (String(localized: "Sleep"), "bed.double.fill")
         ]
-        let appearance = known[identifier] ?? ("Focus", "moon.fill")
+        let appearance = known[identifier] ?? (String(localized: "Focus"), "moon.fill")
         return Activity(.focus, value: 0, label: appearance.0, symbol: appearance.1, isActive: active)
     }
     private func setAvailability(_ value: Bool) {

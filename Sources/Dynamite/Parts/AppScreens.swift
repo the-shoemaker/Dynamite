@@ -2,8 +2,8 @@ import SwiftUI
 import UserNotifications
 
 // Welcome, permissions, "please update" and big news: the same screens in every app, on Mac, iPhone and iPad.
-// Don't change this file inside an app. Change ~/.claude/skills/apple-release/assets/AppScreens.swift and copy it from there.
-// How to use it, and when to show what: references/app-screens.md in the same skill. Needs macOS 14 or iOS 17.
+// Part of AppParts: change it there, never inside an app.
+// How to use it, and when to show what: references/app-screens.md in the skill apple-release. Needs macOS 14 or iOS 17.
 //
 //     let screens = AppScreens(about: .init(
 //         id: "elyxar", name: "Elyxar", icon: Image(nsImage: NSApp.applicationIconImage),
@@ -14,7 +14,7 @@ import UserNotifications
 //     screens.start(isNewUser: !usedBefore)   // once, when the app has finished launching
 //     screens.check()                         // when the user opens the app or its window
 //
-// iPhone and iPad also need `.appScreens(screens)` on the root view. On the Mac the screens open in a window of their own.
+// iPhone and iPad also need `.appScreens(screens)` on the root view, and on every sheet that can be open while a message comes, such as the settings. On the Mac the screens open in a window of their own.
 
 // MARK: - What the app says about itself
 
@@ -69,6 +69,12 @@ struct AppScreensAbout {
     var mayShow: @MainActor () -> Bool = { true }
     /// False if the user switched off automatic checks. Then nothing is fetched.
     var mayFetch: @MainActor () -> Bool = { true }
+    /// For an app whose own colour isn't the system's.
+    var tint: Color = .accentColor
+    #if os(macOS)
+    /// `.floating` for an app whose own window can stay on top, or this one would open behind it.
+    var level: NSWindow.Level = .normal
+    #endif
 }
 
 // MARK: - What the server says
@@ -84,7 +90,7 @@ struct AppMessages: Decodable {
     struct Update: Decodable {
         /// Older versions are told once about the new one, and once more after two weeks.
         let recommended: String?
-        /// Older versions are told on every launch. They can still be used.
+        /// Older versions are told on every launch, without asking the server again. They can still be used.
         let required: String?
         /// The new version needs at least this system. Devices with an older one aren't asked.
         let system: String?
@@ -163,6 +169,8 @@ final class AppScreens: ObservableObject {
     private var closed: () -> Void = {}, isChecking = false, launchedNow = true
     #if os(macOS)
     private var window: AppScreensWindow?
+    #else
+    @Published fileprivate var places: [UUID] = []
     #endif
 
     /// `version`, `defaults` and `source` are there for tests.
@@ -193,15 +201,22 @@ final class AppScreens: ObservableObject {
 
     /// Looks for a message, once a day at most, and shows it if this is a good moment.
     func check() {
-        let mustReturn = launchedNow && defaults.bool(forKey: "screens.required")
+        guard !isChecking, screen == nil, about.mayShow() else { return }
+        let isLaunch = launchedNow
         launchedNow = false
-        if let last = defaults.object(forKey: "screens.checked") as? Date, !mustReturn, abs(last.timeIntervalSinceNow) < 20 * 3600 { return }
-        guard !isChecking, screen == nil, about.mayFetch(), about.mayShow() else { return }
+        if let last = defaults.object(forKey: "screens.checked") as? Date, abs(last.timeIntervalSinceNow) < 20 * 3600 {
+            // Asked today already. An update that is required is shown again from what was answered then.
+            if isLaunch, defaults.bool(forKey: "screens.required"), let kept = defaults.data(forKey: "screens.last"),
+               let messages = try? JSONDecoder().decode(AppMessages.self, from: kept), case .update(let u, true)? = choose(from: messages) { show(.update(u, required: true)) }
+            return
+        }
+        guard about.mayFetch() else { return }
         isChecking = true
+        // Counts whether or not there is an answer: once a day at most, as the privacy policy says.
+        defaults.set(Date(), forKey: "screens.checked")
         Task {
             defer { isChecking = false }
             guard let messages = await fetch() else { return }
-            defaults.set(Date(), forKey: "screens.checked")
             guard let next = choose(from: messages) else { return }
             var ready = next
             if case .news(let news, _) = next, let name = news.image { ready = .news(news, picture: await picture(name)) }
@@ -271,7 +286,9 @@ final class AppScreens: ObservableObject {
     }
     private func fetch() async -> AppMessages? {
         guard let data = await load(source, limit: 100_000) else { return nil }
-        return try? JSONDecoder().decode(AppMessages.self, from: data)
+        guard let messages = try? JSONDecoder().decode(AppMessages.self, from: data) else { return nil }
+        defaults.set(data, forKey: "screens.last")
+        return messages
     }
     func picture(_ name: String) async -> Image? {
         guard !name.contains(".."), !name.contains(":"), !name.hasPrefix("/"),
@@ -358,6 +375,10 @@ struct AppScreenView: View {
     let screen: AppScreens.Screen
     @StateObject private var list: PermissionList
     @Environment(\.openURL) private var openURL
+    @Environment(\.self) private var environment
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var windowState
+    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var about: AppScreensAbout { screens.about }
     private var words: AppScreenWords { .current }
@@ -369,7 +390,7 @@ struct AppScreenView: View {
     }
 
     var body: some View {
-        content.tint(.accentColor)
+        content.tint(about.tint)
             .task { if !list.all.isEmpty { await list.follow() } }
     }
     private func close() { screens.screen = nil }
@@ -421,7 +442,7 @@ struct AppScreenView: View {
                     row(p)
                 }
             }
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            .partCard()
         } buttons: {
             // Nobody gets stuck here: what's missing is asked for again where it is needed.
             main(list.all.allSatisfy { list.status[$0.id] == .allowed } ? words.done : words.next) { close() }
@@ -479,14 +500,36 @@ struct AppScreenView: View {
 
     // MARK: Buttons
 
+    /// Behind another window, such as the system settings while something is allowed there, macOS draws the button grey.
+    private var titleColour: Color {
+        #if os(macOS)
+        if windowState == .inactive { return .primary }
+        #endif
+        return isBright ? .black : .white
+    }
+    /// White can't be read on a bright colour such as orange or yellow.
+    private var isBright: Bool {
+        let c = about.tint.resolve(in: environment)
+        return 0.2126 * c.linearRed + 0.7152 * c.linearGreen + 0.0722 * c.linearBlue > 0.36
+    }
+
     private func main(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 4) }
+        Button(action: action) { Text(title).fontWeight(.semibold).foregroundStyle(titleColour).frame(maxWidth: .infinity).padding(.vertical, 4) }
             .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
     }
     private func second(_ title: String) -> some View {
         Button(action: close) { Text(title).frame(maxWidth: .infinity).padding(.vertical, 4).contentShape(.rect) }
             .buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
     }
+}
+
+/// How high text and buttons are together, so the Mac window can be high enough for long texts in any language.
+private struct AppScreenHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
+}
+private struct AppScreenMeasure: ViewModifier {
+    func body(content: Content) -> some View { content.background { GeometryReader { Color.clear.preference(key: AppScreenHeight.self, value: $0.size.height) } } }
 }
 
 /// The app's icon with a soft light in its own colours behind it, as at the top of About.
@@ -522,11 +565,13 @@ private struct AppScreenPage<Top: View, Middle: View, Buttons: View>: View {
                 middle
             }
             .frame(maxWidth: 440).padding(.horizontal, 28).padding(.top, 52).padding(.bottom, 24)
+            .modifier(AppScreenMeasure())
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) { buttons }.frame(maxWidth: 360).padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 20)
+                .modifier(AppScreenMeasure())
                 .frame(maxWidth: .infinity).background(.background)
         }
     }
@@ -572,10 +617,20 @@ private final class AppScreensWindow: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
         for button in [NSWindow.ButtonType.miniaturizeButton, .zoomButton] { window.standardWindowButton(button)?.isHidden = true }
         window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: AppScreenView(screens: screens, screen: screen))
+        let own = window
+        let host = NSHostingView(rootView: AppScreenView(screens: screens, screen: screen).onPreferenceChange(AppScreenHeight.self) { needed in
+            // Grows for long texts, never shrinks while it is open. The top edge stays where it is.
+            Task { @MainActor in
+                let titleBar = own.frame.height - own.contentLayoutRect.height, most = (own.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
+                let height = min(needed + titleBar, most)
+                guard needed > 0, height > own.frame.height + 1 else { return }
+                own.setFrame(NSRect(x: own.frame.minX, y: own.frame.maxY - height, width: own.frame.width, height: height), display: true)
+            }
+        })
         host.sizingOptions = []
         window.contentView = host
         window.delegate = self
+        window.level = screens.about.level
         window.center()
         watch = screens.$screen.dropFirst().sink { [weak self] new in if new == nil { self?.window.close() } }
         NSApp.activate()
@@ -593,8 +648,14 @@ extension View {
 }
 private struct AppScreensSheet: ViewModifier {
     @ObservedObject var screens: AppScreens
+    @StateObject private var me = Me()
+    private final class Me: ObservableObject { let id = UUID() }
+    /// Only the topmost place shows it: a sheet can't open behind another one.
+    private var mine: Binding<AppScreens.Screen?> { Binding(get: { screens.places.last == me.id ? screens.screen : nil }, set: { if $0 == nil { screens.screen = nil } }) }
     func body(content: Content) -> some View {
-        content.sheet(item: $screens.screen) { screen in
+        content.onAppear { if !screens.places.contains(me.id) { screens.places.append(me.id) } }
+            .onDisappear { screens.places.removeAll { $0 == me.id } }
+        .sheet(item: mine) { screen in
             AppScreenView(screens: screens, screen: screen)
                 .interactiveDismissDisabled({ if case .welcome = screen { true } else { false } }())
         }

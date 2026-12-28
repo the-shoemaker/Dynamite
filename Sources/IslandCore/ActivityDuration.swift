@@ -14,12 +14,16 @@ public enum ActivityDuration {
     }
     public static func label(_ seconds: Double, compact: Bool = false) -> String {
         let value = validated(seconds)
-        let amount: Double
-        let unit: String
-        if value >= 3600 && value.truncatingRemainder(dividingBy: 3600) == 0 { amount = value / 3600; unit = compact ? "h" : "hour" }
-        else if value >= 60 && value.truncatingRemainder(dividingBy: 60) == 0 { amount = value / 60; unit = compact ? "min" : "minute" }
-        else { amount = value; unit = compact ? "s" : "second" }
-        let number = amount == amount.rounded() ? String(Int(amount)) : String(amount)
-        return "\(number) \(unit)\(!compact && amount != 1 ? "s" : "")"
+        func number(_ amount: Double) -> String { amount.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
+        if value >= 3600 && value.truncatingRemainder(dividingBy: 3600) == 0 {
+            let hours = number(value / 3600)
+            return compact ? hours + " h" : value == 3600 ? String(localized: "1 hour") : String(localized: "\(hours) hours")
+        }
+        if value >= 60 && value.truncatingRemainder(dividingBy: 60) == 0 {
+            let minutes = number(value / 60)
+            return compact ? minutes + " min" : value == 60 ? String(localized: "1 minute") : String(localized: "\(minutes) minutes")
+        }
+        let seconds = number(value)
+        return compact ? seconds + " s" : value == 1 ? String(localized: "1 second") : String(localized: "\(seconds) seconds")
     }
 }

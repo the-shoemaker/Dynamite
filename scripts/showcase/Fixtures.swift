@@ -8,9 +8,9 @@ final class ClockMonitor: ObservableObject {
     func reconnectAfterRepeat() {}
 }
 final class NativeActivityNotifications: ObservableObject {
-    struct Action: Identifiable { let id: String; let title: String }
+    struct Action: Identifiable { let id: String; let button: ClockWords.Button }
     let clockOriginalDuration: Int? = 300
-    let clockActions = [Action(id: "repeat", title: "Repeat"), Action(id: "stop", title: "Stop")]
+    let clockActions = [Action(id: "repeat", button: .repeat), Action(id: "stop", button: .stop)]
     func stopClockAlert() {}
     func perform(_ action: Action) {}
 }

@@ -39,13 +39,10 @@ struct ActivityShortcutTests {
         #expect(schedule.expiresAt == 6)
     }
 
-    @Test func dateUsesLocalCalendarAndHourlyScheduleFollowsTheClock() throws {
+    @Test func hourlyScheduleFollowsTheClock() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Zurich"))
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 16, minute: 13)))
-        let reading = ActivityDateTime(now, calendar: calendar)
-        #expect(reading.date == "30.11")
-        #expect(reading.time == "16:13")
         #expect(DateTimeSchedule.off.next(after: now, minutes: 15, calendar: calendar) == nil)
         #expect(DateTimeSchedule.hourly.next(after: now, minutes: 15, calendar: calendar) == now.addingTimeInterval(47 * 60))
         #expect(DateTimeSchedule.interval.next(after: now, minutes: 7, calendar: calendar) == now.addingTimeInterval(7 * 60))

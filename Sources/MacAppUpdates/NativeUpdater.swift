@@ -7,7 +7,7 @@ import Sparkle
 public final class NativeUpdater: NSObject, ObservableObject {
     @Published public private(set) var isConfigured = false
     @Published public private(set) var canCheck = false
-    @Published public private(set) var status = "Updates aren’t published yet."
+    @Published public private(set) var status = String(localized: "Updates aren’t published yet.")
     @Published public private(set) var lastChecked: Date?
     @Published public var automaticallyChecks = false {
         didSet {
@@ -52,15 +52,15 @@ public final class NativeUpdater: NSObject, ObservableObject {
                 }
             ]
         } catch {
-            status = "Updates could not start: \(error.localizedDescription)"
+            status = String(localized: "Updates could not start: \(error.localizedDescription)")
         }
     }
     public func checkForUpdates() {
         guard let controller, isConfigured else {
             let alert = NSAlert()
-            alert.messageText = "Updates aren’t published yet"
-            alert.informativeText = "This build doesn’t have a release feed. Update checking will be available when signed releases are published."
-            alert.addButton(withTitle: "OK")
+            alert.messageText = String(localized: "Updates aren’t published yet")
+            alert.informativeText = String(localized: "This build doesn’t have a release feed. Update checking will be available when signed releases are published.")
+            alert.addButton(withTitle: String(localized: "OK"))
             alert.runModal()
             return
         }

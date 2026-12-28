@@ -9,5 +9,5 @@ swiftc -parse-as-library -I "$render_dir" -L "$render_dir" -lIslandCore -Xlinker
     Sources/Dynamite/IslandView.swift Sources/Dynamite/IslandCloseButton.swift \
     Sources/Dynamite/DisplayPreviewScene.swift Sources/Dynamite/ExpandedIslandShell.swift \
     Sources/Dynamite/ClockAlertView.swift Sources/Dynamite/AirDropExpandedView.swift \
-    Sources/Dynamite/IslandActionButton.swift scripts/showcase/*.swift -o "$render_dir/render"
+    Sources/Dynamite/IslandActionButton.swift Sources/Dynamite/Parts/PartStyle.swift Sources/Dynamite/Parts/AppScreens.swift scripts/showcase/*.swift -o "$render_dir/render"
 "$render_dir/render" "$PWD/docs/images"

@@ -38,17 +38,22 @@ strip -Sx "$app/Contents/MacOS/Dynamite.new"
 mv -f "$app/Contents/MacOS/Dynamite.new" "$app/Contents/MacOS/Dynamite"
 cp Resources/Dynamite.icns "$app/Contents/Resources/Dynamite.icns"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+for language in Resources/*.lproj; do
+    rm -rf "$app/Contents/$language"
+    ditto "$language" "$app/Contents/$language"
+done
 mkdir -p "$app/Contents/Frameworks"
-# Preserve Sparkle's framework symlinks, helpers, permissions, and vendor signatures.
+# Keep Sparkle's symlinks, helpers and permissions. Only the dashes in the texts of its update window go.
+rm -rf "$app/Contents/Frameworks/Sparkle.framework"
 ditto "$bin_dir/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+python3 scripts/sparkle-words "$app/Contents/Frameworks/Sparkle.framework"
 cp "$build_cache/checkouts/Sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt.new"
 mv -f "$app/Contents/Resources/Sparkle-LICENSE.txt.new" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 cp LICENSE "$app/Contents/Resources/Dynamite-LICENSE.txt"
 # "What's New" in About shows the same notes as GitHub and the update window.
 rm -rf "$app/Contents/Resources/ReleaseNotes"
-mkdir -p "$app/Contents/Resources/ReleaseNotes"
-cp release-notes/*.md "$app/Contents/Resources/ReleaseNotes/"
-python3 scripts/configure-updates.py "$app/Contents/Info.plist"
+ditto release-notes "$app/Contents/Resources/ReleaseNotes"
+python3 scripts/configure-updates.py "$app/Contents/Info.plist" appcast.xml
 # Finder/launcher indexing can add these to the reused development bundle.
 # Clear only signing-incompatible presentation metadata, not quarantine flags.
 xattr -dr com.apple.FinderInfo "$app" 2>/dev/null || true
@@ -69,10 +74,14 @@ elif [[ -f "$signing_dir/identity.sha1" && -f "$signing_dir/signing.keychain-db"
     signing_identity="$(cat "$signing_dir/identity.sha1")"
     signing_password="$(cat "$signing_dir/password")"
     security unlock-keychain -p "$signing_password" "$signing_dir/signing.keychain-db"
+    # Its texts were changed above, so the framework needs a new seal. Its helpers keep their own signatures.
+    codesign --force --sign "$signing_identity" --keychain "$signing_dir/signing.keychain-db" --timestamp=none \
+        "$app/Contents/Frameworks/Sparkle.framework"
     codesign --force --sign "$signing_identity" --keychain "$signing_dir/signing.keychain-db" \
         --timestamp=none --identifier com.dan.dynomite --options runtime --entitlements Resources/Dynamite.entitlements \
         --requirements "=designated => identifier \"com.dan.dynomite\" and certificate leaf = H\"${signing_identity}\"" "$app"
 else
+    codesign --force --sign - "$app/Contents/Frameworks/Sparkle.framework"
     codesign --force --sign - --identifier com.dan.dynomite --options runtime --entitlements Resources/Dynamite.entitlements "$app"
     print 'Ad-hoc build: Accessibility may reset. Run scripts/setup-signing.sh once for a stable local identity.'
 fi

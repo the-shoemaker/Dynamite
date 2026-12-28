@@ -5,24 +5,26 @@ import SwiftUI
 extension AppScreensAbout {
     static func dynamite(mayFetch: @escaping @MainActor () -> Bool, update: @escaping @MainActor () -> Void) -> AppScreensAbout {
         AppScreensAbout(id: "dynamite", name: "Dynamite", icon: Image(nsImage: NSApp.applicationIconImage),
-            line: "Volume, battery, Focus and more in your Mac’s notch, or in a small pill on other displays.",
+            line: String(localized: "Volume, battery, Focus and more in your Mac’s notch, or in a small pill on other displays."),
             points: [
-                .init("speaker.wave.2.fill", "See what just changed", "Volume, brightness, Wi-Fi and Bluetooth show up for a moment and leave again."),
-                .init("battery.25percent", "Notice a low battery in time", "Your Mac, your AirPods and their case each have their own warning."),
-                .init("timer", "Keep an eye on timers", "See a running Clock timer, and pause or stop it right there.")
+                .init("speaker.wave.2.fill", String(localized: "See what just changed"), String(localized: "Volume, brightness, Wi-Fi and Bluetooth show up for a moment and leave again.")),
+                .init("battery.25percent", String(localized: "Notice a low battery in time"), String(localized: "Your Mac, your AirPods and their case each have their own warning.")),
+                .init("timer", String(localized: "Keep an eye on timers"), String(localized: "See a running Clock timer, and pause or stop it right there."))
             ],
             permissions: [
-                .accessibility(reason: "Lets Dynamite react to the volume and brightness keys and Caps Lock, and control timers."),
+                .accessibility(reason: String(localized: "Lets Dynamite react to the volume and brightness keys and Caps Lock, and control timers.")),
                 .focus, .downloads
             ],
-            update: update, mayFetch: mayFetch)
+            update: update, mayFetch: mayFetch,
+            // The settings can stay on top and would cover it otherwise.
+            level: .floating)
     }
 }
 
 private extension AppPermission {
     /// macOS has no question of its own for Full Disk Access, only the switch in System Settings.
-    static let focus = AppPermission(id: "focus", symbol: "moon", title: "Focus",
-        reason: "Shows when a Focus turns on or off. macOS calls this Full Disk Access, which also covers other files.",
+    static let focus = AppPermission(id: "focus", symbol: "moon", title: String(localized: "Focus"),
+        reason: String(localized: "Shows when a Focus turns on or off. macOS calls this Full Disk Access, which also covers other files."),
         isOptional: true, pane: "Privacy_AllFiles",
         status: {
             await Task.detached(priority: .utility) {
@@ -38,8 +40,8 @@ private extension AppPermission {
         })
 
     /// Looking into Downloads is what makes macOS ask, so that waits until the button is pressed.
-    static let downloads = AppPermission(id: "downloads", symbol: "folder", title: "AirDrop",
-        reason: "Shows files that arrive by AirDrop. They land in Downloads, and Dynamite doesn’t read what’s in them.",
+    static let downloads = AppPermission(id: "downloads", symbol: "folder", title: String(localized: "AirDrop"),
+        reason: String(localized: "Shows files that arrive by AirDrop. They land in Downloads, and Dynamite doesn’t read what’s in them."),
         isOptional: true, pane: "Privacy_FilesAndFolders",
         status: {
             let defaults = UserDefaults.standard

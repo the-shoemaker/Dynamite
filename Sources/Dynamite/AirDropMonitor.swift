@@ -43,7 +43,7 @@ final class AirDropMonitor: ObservableObject {
                 self.transferReceiptIDs.formUnion(delivery.receiptIDs)
             }
             let value = Transfer(id: id,
-                title: urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files received", urls: urls)
+                title: urls.count == 1 ? urls[0].lastPathComponent : String(localized: "\(urls.count) files received"), urls: urls)
             self.transfer = value
             self.status = "AirDrop received"
             self.onChange?(value)

@@ -94,7 +94,7 @@ The read uses the current scan result's `isPersonalHotspot` property through a g
 
 ## Settings containment
 
-Settings uses its own split view (`SettingsSidebar.swift`) instead of NavigationSplitView, whose toolbar button moves into the overflow menu while the sidebar opens. The sidebar button is a title bar accessory at a fixed place; the sidebar is 170 to 280 points wide. Sidebar icons have a fixed 20-point column. Preview display selection is an AppKit NSSegmentedControl with fixed segment widths, insulated from SwiftUI slider transactions. Preview thresholds come from the same Preferences values as real reminders, and value-only edits update the staged activity without restarting its appearance animation.
+Settings, About, the welcome and the search come from the shared AppParts library, copied unchanged into `Sources/Dynamite/Parts`. `Settings/SettingsPages.swift` lists the pages, each made of `PartPage` and `PartCard`; `Settings/SettingsEntries.swift` lists what the search can find, and `.partSpot` marks the rows it leads to. Preview display selection is an AppKit NSSegmentedControl with fixed segment widths, insulated from SwiftUI slider transactions. Preview thresholds come from the same Preferences values as real reminders, and value-only edits update the staged activity without restarting its appearance animation.
 
 
 `WirelessMonitor` distinguishes ordinary Wi-Fi from Personal Hotspot, with one baseline and subscription set. `BluetoothMonitor` observes paired connection events and installs per-device disconnect observers to deduplicate reconnects. Stop invalidates queued reads. `BatteryMonitor` also subscribes to ProcessInfo power-state changes; the same snapshot includes battery percentage and Low Power Mode.
@@ -152,7 +152,7 @@ Settings previews use DisplayPreviewScene: a fixed-height cropped display with a
 Integrations groups permissions, connected devices, and current state. BluetoothMonitor publishes connected-device snapshots from its existing serial read queue at startup, on connection changes, on settings entry, or explicit refresh. AirPodsBattery supplies optional left/right/case readings while retaining the lower-earbud percentage used by the activity. Missing fields are omitted. Snapshot refreshes coalesce and never announce an activity. Disconnection removes a device immediately; in-flight snapshots are filtered against registered connections.
 
 
-`AppScreens.swift` shows the welcome, the permissions, required and optional updates and news in one window. It and `PageTop.swift` are unchanged copies from the `apple-release` skill; `Welcome.swift` holds Dynamite's texts and permission checks. Permissions are checked on entry and when the app becomes active, not by polling. Providers start when the welcome ends. While one of these screens is open, Settings gives up its floating level so that it can't cover it. Notices come from a file on nsbmedia.ch, requested only with automatic update checks on, and only when the settings or the menu open. Existing installations retain their launch preference. Settings sizing is owned by NSWindow across all pages, with NSHostingView minimum-size propagation retained. Width limits are 820 and 1640 points; minimum content height is 400.
+`Parts/AppScreens.swift` shows the welcome, the permissions, required and optional updates and news in one window; `Welcome.swift` holds Dynamite's texts and permission checks. Permissions are checked on entry and when the app becomes active, not by polling. Providers start when the welcome ends. These screens float, so Settings can't cover them when it stays on top. Notices come from a file on nsbmedia.ch, requested only with automatic update checks on, and only when the settings or the menu open. Existing installations retain their launch preference. The settings window belongs to `PartWindow`: 800 by 600 points at first, never smaller than 660 by 440. Closing it drops the window and its views, so nothing is drawn while the app idles.
 
 ## Internet status
 
@@ -172,3 +172,11 @@ The signed app's routing check drives offline plus a running timer, volume, brig
 Settings persistence checks use an isolated defaults domain. They verify that an unchanged older process cannot overwrite a newer duration, a concurrent toggle preserves the newer duration, and the new internet options survive relaunch. Decoding unknown feature names preserves recognized settings. A live relaunch retained the user's four-second Power disconnected setting and always-visible offline preference. The permission status uses a five-point icon-to-label gap and nine points above its Settings button. Recheck permissions and connections sits outside the Current state card as its footer, aligned to the card's leading edge.
 
 Secondary-display native popup suppression still needs a real keyboard check on the affected displays. No hardware AirPods reconnect was simulated; activity selection is covered by core tests. Local internet probe verification uses loopback, and no network configuration is changed.
+
+## Languages, dates and times
+
+Dynamite speaks English and German and follows the system. The English text in the code is the key; `Resources/de.lproj` has the German one, and the build copies both folders into the app. Monitors keep their status in English, because the code and the checks compare it; `shown(_:)` in `SettingsPages.swift` translates it for display. `scripts/verify-words.sh` compares the texts the compiler finds with the German file and fails if one is missing or left over.
+
+Dates and times go through `PartDate`: 28.12.2026 and 14:05, or 2:05 PM if the system uses a 12-hour clock. The wings of the notch are measured, so longer words fit.
+
+Clock is controlled by the names of its buttons, so `ClockWords` reads Apple's own translations of Pause, Resume, Start, Stop and Repeat from the system, in every language macOS has.

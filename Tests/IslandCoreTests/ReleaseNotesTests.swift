@@ -34,4 +34,17 @@ struct ReleaseNotesTests {
         let ordered = zip(notes, notes.dropFirst()).allSatisfy { $0.version.compare($1.version, options: .numeric) == .orderedDescending }
         #expect(ordered)
     }
+    @Test func germanNotesHaveTheSameDaysAndGroups() {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("release-notes")
+        let english = ReleaseNotes.load(from: folder), german = ReleaseNotes.load(from: folder, language: "de")
+        #expect(english.map(\.version) == german.map(\.version))
+        for (one, other) in zip(english, german) {
+            #expect(one.headline != other.headline, "\(one.version) has no German notes")
+            #expect(one.day == other.day)
+            #expect(one.groups.map(\.title) == other.groups.map(\.title))
+            #expect(one.groups.allSatisfy { ["New", "Better", "Fixed"].contains($0.title) })
+        }
+        #expect(ReleaseNotes.load(from: folder, language: "fr") == english)
+    }
 }

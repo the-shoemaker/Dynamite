@@ -33,9 +33,9 @@ public enum DateTimeSchedule: String, Codable, CaseIterable, Identifiable {
     public var id: Self { self }
     public var title: String {
         switch self {
-        case .off: return "Off"
-        case .hourly: return "Hourly"
-        case .interval: return "Custom interval"
+        case .off: return String(localized: "Off")
+        case .hourly: return String(localized: "Hourly")
+        case .interval: return String(localized: "Custom interval")
         }
     }
     public func next(after now: Date, minutes: Int, calendar: Calendar = .autoupdatingCurrent) -> Date? {
@@ -44,16 +44,5 @@ public enum DateTimeSchedule: String, Codable, CaseIterable, Identifiable {
         case .hourly: return calendar.dateInterval(of: .hour, for: now)?.end
         case .interval: return now.addingTimeInterval(Double(min(1440, max(1, minutes))) * 60)
         }
-    }
-}
-
-public struct ActivityDateTime: Equatable {
-    public let date: String
-    public let time: String
-
-    public init(_ instant: Date, calendar: Calendar = .autoupdatingCurrent) {
-        let parts = calendar.dateComponents([.day, .month, .hour, .minute], from: instant)
-        date = String(format: "%02d.%02d", parts.day ?? 0, parts.month ?? 0)
-        time = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 }

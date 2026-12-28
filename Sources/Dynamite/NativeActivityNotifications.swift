@@ -6,7 +6,7 @@ import IslandCore
 /// Only the three requested integrations are eligible. Notification text is
 /// neither logged nor saved. AX work is bounded and stays off the main thread.
 final class NativeActivityNotifications: ObservableObject {
-    struct Action: Identifiable, Equatable { let id: String; let title: String }
+    struct Action: Identifiable, Equatable { let id: String; let button: ClockWords.Button }
     @Published private(set) var clockActions: [Action] = []
     @Published private(set) var clockOriginalDuration: Int?
     @Published private(set) var status = "Off"
@@ -239,25 +239,27 @@ final class NativeActivityNotifications: ObservableObject {
             let source = text.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
             // Some system alerts expose their app name and filename as child
             // text values instead of a comma-separated attributed summary.
-            let inspectAirDrop = enabled.contains(.airDrop) && ProcessInfo.processInfo.systemUptime < receiptsUntil && source != "clock"
+            let inspectAirDrop = enabled.contains(.airDrop) && ProcessInfo.processInfo.systemUptime < receiptsUntil && !ClockWords.isClock(source)
             let details = inspectAirDrop ? bannerLabels(in: banner) : []
             let isAirDrop = source == "airdrop" || details.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "airdrop" }
-            if enabled.contains(.clockTimer), source == "clock" {
+            if enabled.contains(.clockTimer), ClockWords.isClock(source) {
                 guard !matchedClock else { continue }
                 // Source and host isolation are already verified. Hide before
                 // traversing controls, which can take several accessibility IPCs.
                 // Failed/incomplete control discovery is restored below, so a
                 // native alert is never stranded without working replacement actions.
                 let hidden = park(banner) || parkDedicatedWindow(window, banners: found, otherContent: otherContent)
-                let controls = controls(in: banner, required: ["Stop", "Repeat"])
-                let permitted = controls.filter { ["Stop", "Repeat"].contains($0.0) }
-                guard permitted.count == 2, Set(permitted.map { $0.0 }) == Set(["Stop", "Repeat"]) else { continue }
+                let wanted: Set<ClockWords.Button> = [.stop, .repeat]
+                let permitted = controls(in: banner, required: wanted).compactMap { label, element, action in
+                    ClockWords.button(label).map { ($0, element, action) }
+                }.filter { wanted.contains($0.0) }
+                guard permitted.count == 2, Set(permitted.map { $0.0 }) == wanted else { continue }
                 matchedClock = true
                 nextClockBanner = CFHash(banner)
                 originalClockDuration = text.components(separatedBy: ",").compactMap { ClockReading.durationLabel($0) }.first
-                for (title, element, action) in permitted {
-                    let id = "\(CFHash(banner))-\(title)"
-                    nextActions.append(Action(id: id, title: title)); nextTargets[id] = (element, action)
+                for (button, element, action) in permitted {
+                    let id = "\(CFHash(banner))-\(button.rawValue)"
+                    nextActions.append(Action(id: id, button: button)); nextTargets[id] = (element, action)
                 }
                 eligibleParkedNodes.insert(CFHash(banner))
                 eligibleParkedNodes.insert(CFHash(window))
@@ -301,7 +303,7 @@ final class NativeActivityNotifications: ObservableObject {
         }
         return labels
     }
-    private func controls(in root: AXUIElement, required: Set<String>? = nil) -> [(String, AXUIElement, String)] {
+    private func controls(in root: AXUIElement, required: Set<ClockWords.Button>? = nil) -> [(String, AXUIElement, String)] {
         var result: [(String, AXUIElement, String)] = []
         var nodes = [root]; var count = 0
         while let node = nodes.popLast(), count < 55, !exhausted {
@@ -324,7 +326,7 @@ final class NativeActivityNotifications: ObservableObject {
                     }
                 }
             }
-            if let required, required.isSubset(of: Set(result.map { $0.0 })) { break }
+            if let required, required.isSubset(of: Set(result.compactMap { ClockWords.button($0.0) })) { break }
             let children = values[kAXChildrenAttribute] as? [AXUIElement] ?? []
             nodes.append(contentsOf: children)
         }
@@ -332,7 +334,7 @@ final class NativeActivityNotifications: ObservableObject {
     }
     @discardableResult private func dismiss(_ banner: AXUIElement) -> Bool {
         let controls = controls(in: banner)
-        for control in controls where ["close", "dismiss", "clear"].contains(where: { control.0.lowercased().hasPrefix($0) }) || control.2 == kAXCancelAction {
+        for control in controls where ["close", "dismiss", "clear", "schließ", "schliess"].contains(where: { control.0.lowercased().hasPrefix($0) }) || control.2 == kAXCancelAction {
             if AXUIElementPerformAction(control.1, control.2 as CFString) == .success { return true }
         }
         return false
@@ -375,7 +377,7 @@ final class NativeActivityNotifications: ObservableObject {
         parked.removeAll(); parkedHosts.removeAll()
     }
     func stopClockAlert() {
-        if let action = clockActions.first(where: { $0.title == "Stop" }) { perform(action) }
+        if let action = clockActions.first(where: { $0.button == .stop }) { perform(action) }
     }
     func perform(_ action: Action) {
         queue.async { [weak self] in

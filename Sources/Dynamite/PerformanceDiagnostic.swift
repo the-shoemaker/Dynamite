@@ -66,7 +66,7 @@ final class PerformanceDiagnostic: ObservableObject {
             ticker.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(Int(min(5, interval / 10) * 1000)))
             ticker.setEventHandler { [weak self] in self?.tick() }
             timer = ticker; ticker.resume()
-        } catch { finish("Could not start diagnostic: \(error.localizedDescription)") }
+        } catch { finish("Could not start the test · \(error.localizedDescription)") }
     }
     private func tick() {
         guard file != nil else { return }

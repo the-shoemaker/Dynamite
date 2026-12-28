@@ -7,7 +7,7 @@ final class LoginItemController: ObservableObject {
     init() { refresh() }
     func refresh() {
         enabled = SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval
-        if SMAppService.mainApp.status == .requiresApproval { message = "Approve Dynamite in System Settings → General → Login Items." }
+        if SMAppService.mainApp.status == .requiresApproval { message = String(localized: "Approve Dynamite in System Settings → General → Login Items.") }
         else { message = nil }
     }
     func setEnabled(_ desired: Bool) {
@@ -17,7 +17,7 @@ final class LoginItemController: ObservableObject {
             refresh()
         } catch {
             refresh()
-            message = "Couldn't change login settings: \(error.localizedDescription)"
+            message = String(localized: "Couldn’t change login settings: \(error.localizedDescription)")
         }
     }
     func openSettings() { SMAppService.openSystemSettingsLoginItems() }

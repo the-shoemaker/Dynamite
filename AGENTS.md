@@ -11,5 +11,7 @@
 - After finishing work, compare with the last release tag. If a release is worthwhile, recommend it with version number and reason, then wait. Never raise the version, tag or publish without the user's OK.
 - "Just release the Mac version" means a quick macOS release with the third number raised.
 - All public texts (README, release notes, app): no em or en dashes, plain wording. Details: "Writing" in the `apple-release` skill.
-- Settings, About page and release notes in the app follow `references/app-settings.md` in the `apple-release` skill, like viebTune and viebView. Check its list after every change there. New settings also need an entry in `SettingsFinder.swift` and a matching `.spot`.
+- Settings, About page and release notes in the app follow `references/app-settings.md` in the `apple-release` skill, like viebTune and viebView. Check its list after every change there. New settings also need an entry in `Settings/SettingsEntries.swift` with English and German search words, and a matching `.partSpot`.
+- `Sources/Dynamite/Parts` is a copy of the shared AppParts library (`../../../AppParts`, not in this repo). Never change it here: change the library and run `./parts copy Dynamite`.
+- Every text people see is in English and German (`Resources/de.lproj`, "du", ss, no dashes), also search words and `release-notes/de`. `scripts/verify-words.sh` lists what is missing. Dates and times go through `PartDate`.
 - Sparkle: key account `dynamite-updates`, feed `appcast.xml` on `main`. Never change the key, bundle ID or feed address. Publish the feed last.

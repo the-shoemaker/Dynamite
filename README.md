@@ -33,6 +33,7 @@ brew tap the-shoemaker/tap && brew trust --cask the-shoemaker/tap/dynamite && br
 - Turn each activity on or off and choose how long it stays, from half a second to an hour
 - Show activities such as Battery with a global shortcut
 - Show the date and time on demand, every hour or at your own interval
+- Use it in English or German. It follows the language of your Mac
 
 ![Microphone mute, Focus, AirPods battery and Low Power Mode in external-display pills](docs/images/showcase-status.png)
 
@@ -66,7 +67,7 @@ Dynamite has no account, analytics or tracking. It never records microphone audi
 It uses the network for three things:
 - **Internet status:** while the offline or online activity is on, it pings `9.9.9.9` (Quad9). You can enter another address in Settings.
 - **Updates:** it asks GitHub for new versions when you check, or automatically if you turn that on.
-- **Notices:** only with automatic checks on, it looks for a small file with important notices on nsbmedia.ch when you open the settings or the menu, normally once a day. The server sees your IP address and the name of the file.
+- **Notices:** only with automatic checks on, it looks for a small file with important notices on nsbmedia.ch when you open the settings or the menu, once a day at most. The server sees your IP address and the name of the file.
 
 ## Native popups
 

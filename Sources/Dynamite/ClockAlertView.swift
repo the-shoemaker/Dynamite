@@ -19,31 +19,31 @@ struct ClockAlertView: View {
                 Image(systemName: "timer").font(.system(size: 16, weight: .semibold))
                 Spacer(minLength: geometry.notchWidth)
                 ZStack(alignment: .trailing) {
-                    Text((monitor.clockOriginalDuration ?? clock.finishedDuration).map(ClockReading.formatted) ?? "Timer")
+                    Text((monitor.clockOriginalDuration ?? clock.finishedDuration).map(ClockReading.formatted) ?? String(localized: "Timer"))
                         .font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
                         .contentTransition(.numericText())
                         .opacity(activityHovered ? 0 : 1)
-                    IslandCloseButton(visible: activityHovered, title: "Stop timer") { monitor.stopClockAlert() }
+                    IslandCloseButton(visible: activityHovered, title: String(localized: "Stop timer")) { monitor.stopClockAlert() }
                 }.animation(.easeInOut(duration: 0.15), value: activityHovered)
             }.foregroundStyle(IslandStyle.orange).padding(.horizontal, 26).frame(height: geometry.height)
             HStack(spacing: 10) {
-                ForEach(monitor.clockActions.sorted { $0.title == "Repeat" && $1.title != "Repeat" }) { action in
+                ForEach(monitor.clockActions.sorted { $0.button == .repeat && $1.button != .repeat }) { action in
                     Button {
                         monitor.perform(action)
-                        if action.title == "Repeat" { clock.reconnectAfterRepeat() }
+                        if action.button == .repeat { clock.reconnectAfterRepeat() }
                     } label: {
                         Group {
-                            if action.title == "Stop" {
+                            if action.button == .stop {
                                 Text("Stop").font(.system(size: 16, weight: .semibold))
                             } else {
                                 Image(systemName: "arrow.clockwise").font(.system(size: 21, weight: .medium))
                             }
                         }
                         .frame(maxWidth: .infinity).frame(height: 48)
-                        .foregroundStyle(action.title == "Stop" ? Color.black : IslandStyle.orange)
-                        .background(action.title == "Stop" ? IslandStyle.orange : Color.white.opacity(0.14), in: Capsule())
+                        .foregroundStyle(action.button == .stop ? Color.black : IslandStyle.orange)
+                        .background(action.button == .stop ? IslandStyle.orange : Color.white.opacity(0.14), in: Capsule())
                         .contentShape(Capsule())
-                    }.buttonStyle(.plain).accessibilityLabel(action.title)
+                    }.buttonStyle(.plain).accessibilityLabel(action.button == .stop ? "Stop" : "Repeat")
                 }
             }.padding(.horizontal, geometry.isNotched ? 20 : 12)
                 .modifier(ExpandedActionsEntrance(open: presentation.expanded && !presentation.closing))

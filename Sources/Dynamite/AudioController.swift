@@ -184,7 +184,7 @@ final class AudioController {
     }
     private static func activity(volume: Float32, muted: Bool) -> Activity {
         let value = muted ? 0 : Int((min(1, max(0, volume)) * 100).rounded())
-        return Activity(.volume, value: value, label: muted ? "Muted" : "Volume",
+        return Activity(.volume, value: value, label: muted ? String(localized: "Muted") : String(localized: "Volume"),
                         symbol: value == 0 ? "speaker.slash.fill" : value < 35 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
     }
     private func outputChanged() {

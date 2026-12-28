@@ -106,7 +106,7 @@ final class AppModel: ObservableObject {
         airDrop.onChange = { [weak self] transfer in
             guard let self else { return }
             self.nativeNotifications.receivedFiles(transfer?.urls ?? [])
-            self.airDropActivity = transfer.map { _ in Activity(.airDrop, value: 100, label: "Received") }
+            self.airDropActivity = transfer.map { _ in Activity(.airDrop, value: 100, label: String(localized: "Received")) }
             self.updateCapsLock()
         }
         focus.onChange = { [weak self] activity in
@@ -127,7 +127,7 @@ final class AppModel: ObservableObject {
         }
         clock.onChange = { [weak self] reading in
             guard let self else { return }
-            self.clockActivity = reading.map { Activity(.clockTimer, value: 0, label: "Timer",
+            self.clockActivity = reading.map { Activity(.clockTimer, value: 0, label: String(localized: "Timer"),
                 symbol: $0.paused ? "play.fill" : "pause.fill", isActive: !$0.paused, remainingSeconds: $0.remaining, totalDurationSeconds: $0.duration) }
             self.updateCapsLock()
         }
@@ -450,15 +450,15 @@ final class AppModel: ObservableObject {
         case .battery:
             return Activity(.battery, value: percent, symbol: snapshot.charging ? Feature.charging.symbol : nil)
         case .charging where snapshot.pluggedIn:
-            return Activity(.charging, value: percent, label: snapshot.charging ? "Charging" : "Power connected")
+            return Activity(.charging, value: percent, label: snapshot.charging ? String(localized: "Charging") : String(localized: "Power connected"))
         case .powerDisconnected where !snapshot.pluggedIn:
-            return Activity(.powerDisconnected, value: percent, label: "On battery")
+            return Activity(.powerDisconnected, value: percent, label: String(localized: "On battery"))
         case .chargeTarget where percent >= preferences.chargeTarget:
-            return Activity(.chargeTarget, value: percent, label: percent == 100 ? "Fully charged" : "Target reached")
+            return Activity(.chargeTarget, value: percent, label: percent == 100 ? String(localized: "Fully charged") : String(localized: "Target reached"))
         case .lowBattery where percent <= preferences.lowThreshold:
-            return Activity(.lowBattery, value: percent, label: "Battery low")
+            return Activity(.lowBattery, value: percent, label: String(localized: "Battery low"))
         case .lowPowerMode:
-            return Activity(.lowPowerMode, value: percent, label: snapshot.lowPowerMode ? "Low Power Mode" : "Low Power Mode off", isActive: snapshot.lowPowerMode)
+            return Activity(.lowPowerMode, value: percent, label: snapshot.lowPowerMode ? String(localized: "Low Power Mode") : String(localized: "Low Power Mode off"), isActive: snapshot.lowPowerMode)
         default: return nil
         }
     }
@@ -468,17 +468,17 @@ final class AppModel: ObservableObject {
         case .dateTime: return Activity(dateTime: Date())
         case .capsLock: return Activity(.capsLock, value: 0, isActive: capsLockActive)
         case .microphoneMute:
-            return microphone.isMuted.map { Activity(.microphoneMute, value: 0, label: "Microphone",
+            return microphone.isMuted.map { Activity(.microphoneMute, value: 0, label: String(localized: "Microphone"),
                 symbol: $0 ? "mic.slash.fill" : "mic.fill", isActive: !$0) }
         case .focus: return focus.currentActivity()
         case .clockTimer: return clockActivity
         case .airDrop: return airDropActivity
-        case .wifi where wireless.currentConnection == .wifi: return Activity(.wifi, value: 0, label: "Wi-Fi")
-        case .hotspot where wireless.currentConnection == .hotspot: return Activity(.hotspot, value: 0, label: "Hotspot")
-        case .internetOffline where internet.state == .offline: return Activity(.internetOffline, value: 0, label: "Internet")
-        case .internetOnline where internet.state == .online: return Activity(.internetOnline, value: 0, label: "Internet")
+        case .wifi where wireless.currentConnection == .wifi: return Activity(.wifi, value: 0, label: String(localized: "Wi-Fi"))
+        case .hotspot where wireless.currentConnection == .hotspot: return Activity(.hotspot, value: 0, label: String(localized: "Hotspot"))
+        case .internetOffline where internet.state == .offline: return Activity(.internetOffline, value: 0, label: String(localized: "Internet"))
+        case .internetOnline where internet.state == .online: return Activity(.internetOnline, value: 0, label: String(localized: "Internet"))
         case .bluetooth:
-            return bluetooth.devices.first.map { Activity(.bluetooth, value: 0, label: "Bluetooth", symbol: $0.symbol, showsPercentage: false) }
+            return bluetooth.devices.first.map { Activity(.bluetooth, value: 0, label: String(localized: "Bluetooth"), symbol: $0.symbol, showsPercentage: false) }
         default: return nil
         }
     }
@@ -558,12 +558,12 @@ final class AppModel: ObservableObject {
         // Preserve the existing final-second handoff into the actionable card.
         if hasAlert && !hadClockAlert { endTemporaryForClock() }
         hadClockAlert = hasAlert
-        let timer = hasAlert ? Activity(.clockTimer, value: 0, label: "Timer finished", remainingSeconds: 0) :
+        let timer = hasAlert ? Activity(.clockTimer, value: 0, label: String(localized: "Timer finished"), remainingSeconds: 0) :
             (clockEnabled && timerVisible ? clockActivity : nil)
         let transfer = !preferences.paused && preferences.preference(for: .airDrop).enabled ? airDropActivity : nil
         let offline = !sleeping && !preferences.paused && preferences.keepOfflineVisible &&
             preferences.preference(for: .internetOffline).enabled && internet.state == .offline ?
-            Activity(.internetOffline, value: 0, label: "Internet", isPersistentIndicator: true) : nil
+            Activity(.internetOffline, value: 0, label: String(localized: "Internet"), isPersistentIndicator: true) : nil
         let longRunning = [offline, transfer, timer].compactMap { $0 }
         schedule.setPersistents(longRunning.isEmpty ? (active ? [.preview(.capsLock)] : []) : longRunning)
         island.setPersistents(schedule.persistents)

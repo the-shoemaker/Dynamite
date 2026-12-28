@@ -28,15 +28,15 @@ struct AirDropExpandedView: View {
                 Text(transfer.title).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
                     .padding(.horizontal, 48).frame(maxWidth: .infinity).frame(height: 28)
                     .overlay(alignment: .trailing) {
-                        IslandCloseButton(visible: activityHovered, title: "Dismiss AirDrop") { monitor.dismiss() }
+                        IslandCloseButton(visible: activityHovered, title: String(localized: "Dismiss AirDrop")) { monitor.dismiss() }
                             .padding(.trailing, geometry.isNotched ? 20 : 12)
                     }
                     .padding(.top, geometry.isNotched ? 8 : 14).padding(.bottom, 10)
                 Group {
                 if !transfer.urls.isEmpty {
                     HStack(spacing: 10) {
-                        IslandActionButton(title: "Open", symbol: "arrow.up.forward", tint: .blue, prominent: true) { monitor.openReceived() }
-                        IslandActionButton(title: "Show in Finder", symbol: "folder") { monitor.revealReceived() }
+                        IslandActionButton(title: String(localized: "Open"), symbol: "arrow.up.forward", tint: .blue, prominent: true) { monitor.openReceived() }
+                        IslandActionButton(title: String(localized: "Show in Finder"), symbol: "folder") { monitor.revealReceived() }
                     }
 
                 }

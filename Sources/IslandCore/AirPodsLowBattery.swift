@@ -17,9 +17,9 @@ public enum AirPodsLowBattery {
     public static func activity(_ part: Part, level: Int, symbol: String) -> Activity {
         switch part {
         case .earbuds:
-            return Activity(.airPodsLowBattery, value: level, label: "AirPods low", symbol: symbol)
+            return Activity(.airPodsLowBattery, value: level, label: String(localized: "AirPods low"), symbol: symbol)
         case .chargingCase:
-            return Activity(.airPodsCaseLowBattery, value: level, label: "Case low",
+            return Activity(.airPodsCaseLowBattery, value: level, label: String(localized: "Case low"),
                             symbol: symbol == "airpods" ? "airpods.chargingcase" : "airpodspro.chargingcase.wireless")
         }
     }

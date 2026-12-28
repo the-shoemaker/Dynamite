@@ -6,29 +6,29 @@ public enum Feature: String, Codable, CaseIterable, Identifiable, Sendable {
     public var defaultDuration: Double { [.lowBattery, .airPodsLowBattery, .airPodsCaseLowBattery].contains(self) ? 5 : 2 }
     public var title: String {
         switch self {
-        case .volume: return "Volume"
-        case .microphoneMute: return "Microphone mute"
-        case .brightness: return "Brightness"
-        case .keyboardBrightness: return "Keyboard brightness"
-        case .battery: return "Battery"
-        case .charging: return "Charging"
-        case .powerDisconnected: return "Power disconnected"
-        case .chargeTarget: return "Charge target"
-        case .lowBattery: return "Low battery"
-        case .lowPowerMode: return "Low Power Mode"
-        case .capsLock: return "Caps Lock"
-        case .hotspot: return "Hotspot connected"
-        case .wifi: return "Wi-Fi connected"
-        case .internetOffline: return "Internet offline"
-        case .internetOnline: return "Internet online"
-        case .bluetooth: return "Bluetooth connected"
-        case .airPods: return "AirPods battery"
-        case .airPodsLowBattery: return "AirPods low battery"
-        case .airPodsCaseLowBattery: return "AirPods case low battery"
-        case .focus: return "Focus"
-        case .clockTimer: return "Clock timers"
-        case .dateTime: return "Date & time"
-        case .airDrop: return "AirDrop"
+        case .volume: return String(localized: "Volume")
+        case .microphoneMute: return String(localized: "Microphone mute")
+        case .brightness: return String(localized: "Brightness")
+        case .keyboardBrightness: return String(localized: "Keyboard brightness")
+        case .battery: return String(localized: "Battery")
+        case .charging: return String(localized: "Charging")
+        case .powerDisconnected: return String(localized: "Power disconnected")
+        case .chargeTarget: return String(localized: "Charge target")
+        case .lowBattery: return String(localized: "Low battery")
+        case .lowPowerMode: return String(localized: "Low Power Mode")
+        case .capsLock: return String(localized: "Caps Lock")
+        case .hotspot: return String(localized: "Hotspot connected")
+        case .wifi: return String(localized: "Wi-Fi connected")
+        case .internetOffline: return String(localized: "Internet offline")
+        case .internetOnline: return String(localized: "Internet online")
+        case .bluetooth: return String(localized: "Bluetooth connected")
+        case .airPods: return String(localized: "AirPods battery")
+        case .airPodsLowBattery: return String(localized: "AirPods low battery")
+        case .airPodsCaseLowBattery: return String(localized: "AirPods case low battery")
+        case .focus: return String(localized: "Focus")
+        case .clockTimer: return String(localized: "Clock timers")
+        case .dateTime: return String(localized: "Date & time")
+        case .airDrop: return String(localized: "AirDrop")
         }
     }
     public var symbol: String {
@@ -84,9 +84,9 @@ public enum DisplayPlacement: String, Codable, CaseIterable {
     case pointer, main, all
     public var title: String {
         switch self {
-        case .pointer: return "Display with pointer"
-        case .main: return "Main display"
-        case .all: return "All displays"
+        case .pointer: return String(localized: "Display with pointer")
+        case .main: return String(localized: "Main display")
+        case .all: return String(localized: "All displays")
         }
     }
 }
@@ -297,32 +297,32 @@ public struct Activity: Equatable {
     private static func previewContent(_ feature: Feature, preferences: Preferences?) -> Activity {
         switch feature {
         case .volume: return Activity(feature, value: 64)
-        case .microphoneMute: return Activity(feature, value: 0, label: "Microphone", isActive: false)
+        case .microphoneMute: return Activity(feature, value: 0, label: String(localized: "Microphone"), isActive: false)
         case .brightness: return Activity(feature, value: 72)
         case .keyboardBrightness: return Activity(keyboardBrightness: 0.025)
         case .battery: return Activity(feature, value: 68)
         case .charging: return Activity(feature, value: 68)
-        case .powerDisconnected: return Activity(feature, value: 68, label: "On battery")
+        case .powerDisconnected: return Activity(feature, value: 68, label: String(localized: "On battery"))
         case .chargeTarget:
             let target = preferences?.chargeTarget ?? 80
-            return Activity(feature, value: target, label: target == 100 ? "Fully charged" : "Target reached")
-        case .lowBattery: return Activity(feature, value: preferences?.lowThreshold ?? 20, label: "Battery low")
-        case .lowPowerMode: return Activity(feature, value: 68, label: "Low Power Mode")
-        case .capsLock: return Activity(feature, value: 0, label: "Caps Lock")
-        case .hotspot: return Activity(feature, value: 0, label: "Hotspot")
-        case .wifi: return Activity(feature, value: 0, label: "Wi-Fi")
-        case .internetOffline: return Activity(feature, value: 0, label: "Internet", isPersistentIndicator: preferences?.keepOfflineVisible == true)
-        case .internetOnline: return Activity(feature, value: 0, label: "Internet")
-        case .bluetooth: return Activity(feature, value: 0, label: "Bluetooth")
-        case .airPods: return Activity(feature, value: 75, label: "AirPods", caseBatteryPercentage: 82)
+            return Activity(feature, value: target, label: target == 100 ? String(localized: "Fully charged") : String(localized: "Target reached"))
+        case .lowBattery: return Activity(feature, value: preferences?.lowThreshold ?? 20, label: String(localized: "Battery low"))
+        case .lowPowerMode: return Activity(feature, value: 68, label: String(localized: "Low Power Mode"))
+        case .capsLock: return Activity(feature, value: 0, label: String(localized: "Caps Lock"))
+        case .hotspot: return Activity(feature, value: 0, label: String(localized: "Hotspot"))
+        case .wifi: return Activity(feature, value: 0, label: String(localized: "Wi-Fi"))
+        case .internetOffline: return Activity(feature, value: 0, label: String(localized: "Internet"), isPersistentIndicator: preferences?.keepOfflineVisible == true)
+        case .internetOnline: return Activity(feature, value: 0, label: String(localized: "Internet"))
+        case .bluetooth: return Activity(feature, value: 0, label: String(localized: "Bluetooth"))
+        case .airPods: return Activity(feature, value: 75, label: String(localized: "AirPods"), caseBatteryPercentage: 82)
         case .airPodsLowBattery:
             return AirPodsLowBattery.activity(.earbuds, level: preferences?.airPodsLowThreshold ?? 20, symbol: "airpodspro")
         case .airPodsCaseLowBattery:
             return AirPodsLowBattery.activity(.chargingCase, level: preferences?.airPodsCaseLowThreshold ?? 20, symbol: "airpodspro")
-        case .focus: return Activity(feature, value: 0, label: "Focus")
-        case .clockTimer: return Activity(feature, value: 0, label: "Timer", remainingSeconds: 119, totalDurationSeconds: 180)
+        case .focus: return Activity(feature, value: 0, label: String(localized: "Focus"))
+        case .clockTimer: return Activity(feature, value: 0, label: String(localized: "Timer"), remainingSeconds: 119, totalDurationSeconds: 180)
         case .dateTime: return Activity(dateTime: Date())
-        case .airDrop: return Activity(feature, value: 100, label: "Received")
+        case .airDrop: return Activity(feature, value: 100, label: String(localized: "Received"))
         }
     }
 }
@@ -351,22 +351,22 @@ public struct BatteryTransitions {
         var result: [Activity] = []
         if old.lowPowerMode != next.lowPowerMode {
             result.append(Activity(.lowPowerMode, value: next.percent,
-                label: next.lowPowerMode ? "Low Power Mode" : "Low Power Mode off", isActive: next.lowPowerMode))
+                label: next.lowPowerMode ? String(localized: "Low Power Mode") : String(localized: "Low Power Mode off"), isActive: next.lowPowerMode))
         }
         if next.pluggedIn && !old.pluggedIn {
             result.append(Activity(.charging, value: next.percent,
-                label: next.charging ? "Charging" : "Power connected"))
+                label: next.charging ? String(localized: "Charging") : String(localized: "Power connected")))
         }
         if old.pluggedIn && !next.pluggedIn {
-            result.append(Activity(.powerDisconnected, value: next.percent, label: "On battery"))
+            result.append(Activity(.powerDisconnected, value: next.percent, label: String(localized: "On battery")))
         }
         if next.pluggedIn && old.percent < preferences.chargeTarget && next.percent >= preferences.chargeTarget {
             result.append(Activity(.chargeTarget, value: next.percent,
-                label: next.percent == 100 ? "Fully charged" : "Target reached"))
+                label: next.percent == 100 ? String(localized: "Fully charged") : String(localized: "Target reached")))
         }
         if !next.pluggedIn && next.percent <= preferences.lowThreshold &&
             (old.percent > preferences.lowThreshold || old.pluggedIn) {
-            result.append(Activity(.lowBattery, value: next.percent, label: "Battery low"))
+            result.append(Activity(.lowBattery, value: next.percent, label: String(localized: "Battery low")))
         }
         return result.filter { preferences.preference(for: $0.feature).enabled }
     }

@@ -24,12 +24,16 @@ struct DynamiteApp: App {
     private var modelStarted = false
     private let notchMenu = NotchMenuMonitor()
     private var statusItem: NSStatusItem?
-    private var settingsWindow: NSWindow?
+    private var settings: PartWindow?
+    private lazy var nav = PartNav(start: "general") { [model] in
+        let features = model.availableFeatures
+        return SettingsEntries.all(features: features, shortcuts: features.filter { model.settings.preferences.activityShortcuts[$0.rawValue] != nil },
+                                   raycastHelper: model.raycastHelperStatus != .absent)
+    }
     /// Welcome, permissions, and update notices or news from the server.
     private lazy var screens = AppScreens(about: .dynamite(
         mayFetch: { [weak self] in self?.model.updater.automaticallyChecks == true },
         update: { [weak self] in self?.model.updater.checkForUpdates() }))
-    private var screensSubscription: AnyCancellable?
     private var preferencesSubscription: AnyCancellable?
     private var statusMenuPending: UUID?
     private var statusMenuCancellationMonitors: [Any] = []
@@ -84,12 +88,7 @@ struct DynamiteApp: App {
         updateMenuVisibility(model.settings.preferences.showMenuBarIcon)
         preferencesSubscription = model.settings.$preferences.sink { [weak self] preferences in
             self?.updateMenuVisibility(preferences.showMenuBarIcon)
-            self?.updateSettingsLevel(onTop: preferences.keepSettingsOnTop, screenOpen: self?.screens.screen != nil)
-        }
-        // Settings that stay on top would cover the welcome.
-        screensSubscription = screens.$screen.sink { [weak self] screen in
-            guard let self else { return }
-            self.updateSettingsLevel(onTop: self.model.settings.preferences.keepSettingsOnTop, screenOpen: screen != nil)
+            self?.settings?.window?.level = preferences.keepSettingsOnTop ? .floating : .normal
         }
         notchMenu.makeMenu = { [weak self] completion in
             guard let self else { completion(NSMenu()); return }
@@ -109,10 +108,6 @@ struct DynamiteApp: App {
            let feature = Feature(rawValue: String(argument.dropFirst("--preview=".count))) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.model.preview(feature) }
         }
-    }
-    private func updateSettingsLevel(onTop: Bool, screenOpen: Bool) {
-        let level: NSWindow.Level = onTop && !screenOpen ? .floating : .normal
-        if let settingsWindow, settingsWindow.level != level { settingsWindow.level = level }
     }
     private func updateMenuVisibility(_ visible: Bool) {
         if visible && statusItem == nil { setupMenu() }
@@ -194,22 +189,22 @@ struct DynamiteApp: App {
     }
     private func makeMenu(clockTimer: ClockReading?) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Dynamite settings", action: #selector(showSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Check for updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Preview island", action: #selector(preview), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: "Dynamite settings"), action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: String(localized: "Check for updates…"), action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: "Preview island"), action: #selector(preview), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Pause island", action: #selector(togglePause), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: "Pause island"), action: #selector(togglePause), keyEquivalent: "").target = self
         menu.addItem(.separator())
         if let timer = clockTimer {
-            let toggle = menu.addItem(withTitle: timer.paused ? "Resume Clock timer" : "Pause Clock timer", action: #selector(toggleClockTimer(_:)), keyEquivalent: "")
+            let toggle = menu.addItem(withTitle: timer.paused ? String(localized: "Resume Clock timer") : String(localized: "Pause Clock timer"), action: #selector(toggleClockTimer(_:)), keyEquivalent: "")
             toggle.target = self
             toggle.representedObject = timer
-            let cancel = menu.addItem(withTitle: "Cancel Clock timer", action: #selector(cancelClockTimer(_:)), keyEquivalent: "")
+            let cancel = menu.addItem(withTitle: String(localized: "Cancel Clock timer"), action: #selector(cancelClockTimer(_:)), keyEquivalent: "")
             cancel.target = self
             cancel.representedObject = timer
             menu.addItem(.separator())
         }
-        menu.addItem(withTitle: "Quit Dynamite", action: #selector(quit), keyEquivalent: "q").target = self
+        menu.addItem(withTitle: String(localized: "Quit Dynamite"), action: #selector(quit), keyEquivalent: "q").target = self
         menu.delegate = self
         return menu
     }
@@ -223,43 +218,29 @@ struct DynamiteApp: App {
         startModelIfNeeded()
         showSettings()
     }
-    func showAbout() {
-        UserDefaults.standard.set(SettingsPage.about.rawValue, forKey: "settings.page")
-        showSettings()
-    }
-    @objc func showSettings() {
+    func showAbout() { openSettings("about") }
+    @objc func showSettings() { openSettings(nil) }
+    private func openSettings(_ page: String?) {
         guard modelStarted else { NSApp.activate(ignoringOtherApps: true); return }
-        if settingsWindow == nil {
-            let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 740),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            window.delegate = self
-            window.title = "Dynamite Settings"
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.isOpaque = true
-            window.backgroundColor = .windowBackgroundColor
-            // An empty toolbar gives the window buttons their usual room beside the sidebar.
-            window.toolbar = NSToolbar(identifier: "settings")
-            window.toolbarStyle = .unifiedCompact
-            window.titlebarSeparatorStyle = .none
-            window.hidesOnDeactivate = false
-            window.isReleasedWhenClosed = false
-            window.contentMinSize = NSSize(width: 820, height: 400)
-            window.contentMaxSize = NSSize(width: 1640, height: CGFloat.greatestFiniteMagnitude)
-            let sidebar = SettingsSidebarState()
-            let hostingView = NSHostingView(rootView: SettingsView(model: model, settings: model.settings, mediaKeys: model.mediaKeys, loginItem: model.loginItem, wireless: model.wireless, bluetooth: model.bluetooth, clock: model.clock, focus: model.focus, airDrop: model.airDrop, sidebar: sidebar, onWelcome: { [weak self] in self?.screens.show(.welcome) }))
-            hostingView.sizingOptions = [.minSize, .maxSize]
-            window.contentView = hostingView
-            window.center()
-            window.setFrameAutosaveName("DynamiteSettings")
-            window.addTitlebarAccessoryViewController(SettingsSidebarToggle(state: sidebar))
-            settingsWindow = window
-            updateSettingsLevel(onTop: model.settings.preferences.keepSettingsOnTop, screenOpen: screens.screen != nil)
-        }
+        let settings = settings ?? makeSettings()
+        self.settings = settings
         model.refreshConnections()
-        settingsWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        settings.show(page)
+        settings.window?.level = model.settings.preferences.keepSettingsOnTop ? .floating : .normal
         screens.check()
+    }
+    private func makeSettings() -> PartWindow {
+        let made = PartWindow(title: String(localized: "Dynamite Settings"), nav: nav) { [weak self, model, nav] in
+            SettingsPages(model: model, nav: nav) { self?.screens.show(.welcome) }
+        }
+        // Closed, the window and its views go away, so that nothing is drawn while the app idles.
+        made.closed = { [weak self, weak made] in
+            DispatchQueue.main.async {
+                made?.window?.contentView = nil
+                if self?.settings === made { self?.settings = nil }
+            }
+        }
+        return made
     }
     @objc private func toggleClockTimer(_ sender: NSMenuItem) {
         guard let expected = sender.representedObject as? ClockReading else { return }
@@ -289,36 +270,10 @@ struct DynamiteApp: App {
 extension AppDelegate: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menu.items.first(where: { $0.action == #selector(togglePause) })?.title =
-            model.settings.preferences.paused ? "Resume island" : "Pause island"
+            model.settings.preferences.paused ? String(localized: "Resume island") : String(localized: "Pause island")
     }
     /// Once the menu is gone, so nothing opens on top of it.
     func menuDidClose(_ menu: NSMenu) {
         DispatchQueue.main.async { [weak self] in self?.screens.check() }
-    }
-}
-
-// Release the settings view tree while the menu bar app is idle.
-extension AppDelegate: NSWindowDelegate {
-    func windowWillClose(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow else { return }
-        guard window === settingsWindow else { return }
-        window.contentView = nil
-        settingsWindow = nil
-    }
-}
-
-
-/// SwiftUI may rewrite NSWindow's advertised limits while rebuilding its toolbar.
-/// Keep the actual window frame bounded for both live and programmatic resizing.
-private final class SettingsWindow: NSWindow {
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        var frame = frameRect
-        frame.size.width = min(1640, max(820, frame.width))
-        super.setFrame(frame, display: flag)
-    }
-    override func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
-        var frame = frameRect
-        frame.size.width = min(1640, max(820, frame.width))
-        super.setFrame(frame, display: flag, animate: animateFlag)
     }
 }

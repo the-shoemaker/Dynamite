@@ -27,6 +27,10 @@ When changing the icon, run `scripts/render-icon.sh` and commit the generated `R
 
 The GitHub release targets the full source commit SHA and includes `Dynamite-<build>.zip`, `appcast.xml` and `SHA256SUMS.txt`. Apple Silicon requirements are included in the signed feed. The raw `main` branch appcast remains the stable feed URL. Do not rename or replace an archive after signing it, and re-sign the feed after any edit.
 
+The notes of every version exist twice: `release-notes/X.Y.Z.md`, which is also the text on GitHub, and `release-notes/de/X.Y.Z.md`. Both use the headings `### New`, `### Better` and `### Fixed`; a test compares them. The feed gets both, and Sparkle shows the one in the language of the app.
+
+`configure-updates.py` stops a build whose number is lower than the newest one in `appcast.xml`; otherwise the app would offer an older version as an update. `scripts/sparkle-words` takes the dashes out of Sparkle's own texts before signing.
+
 ## Release without a Developer ID certificate on this Mac
 
 `release.sh` needs the certificate on the Mac it runs on. When another Mac signs, the `apple-release` skill builds the pushed tag there:

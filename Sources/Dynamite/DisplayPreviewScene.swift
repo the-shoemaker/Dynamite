@@ -19,6 +19,9 @@ struct DisplayPreviewScene: View {
             ZStack(alignment: .top) {
                 PreviewWallpaper().opacity(blackBackground ? 0 : 1)
                     .background(.black)
+            }
+            // An overlay: the activity has room to spare for its motion and must not widen the page.
+            .overlay(alignment: .top) {
                 DisplayPreviewActivity(activity: activity, notched: notched, animate: animate)
                     .id(notched)
                     .padding(.top, notched ? 0 : 10)
@@ -31,7 +34,7 @@ struct DisplayPreviewScene: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: blackBackground)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: notched)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(notched ? "MacBook" : "External display") preview, \(blackBackground ? "black background" : "wallpaper")")
+        .accessibilityLabel(notched ? "Preview on a MacBook" : "Preview on an external display")
     }
 }
 

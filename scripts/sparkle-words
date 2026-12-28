@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Takes the dashes out of the texts of Sparkle's update window.
+
+  sparkle-words <App.app or Sparkle.framework>
+
+Copy this file into the app's scripts folder and call it in the build, after Sparkle.framework has been copied into the app and before anything is signed."""
+import glob, os, plistlib, re, subprocess, sys
+if len(sys.argv) != 2: sys.exit(__doc__)
+root = sys.argv[1].rstrip('/')
+if root.endswith('.app'): root += '/Contents/Frameworks/Sparkle.framework'
+# Real sentences for the languages our apps speak. Elsewhere a comma does.
+OURS = {'Base': (r'\s*[—–]\s*you have (?=%)', '. You have '), 'de': (r'\s*[—–]\s*du verwendest Version\s+(?=%)', '. Du hast ')}
+files = sorted({os.path.realpath(f) for f in glob.glob(root + '/**/*.lproj/*.strings', recursive=True)})
+if not files: sys.exit(f'No texts found in {root}')
+changed = 0
+for f in files:
+    subprocess.run(['plutil', '-convert', 'binary1', f], check=True)
+    with open(f, 'rb') as h: texts = plistlib.load(h)
+    language = os.path.basename(os.path.dirname(f)).split('.')[0]
+    for key, text in texts.items():
+        new = text
+        if language in OURS: new = re.sub(OURS[language][0], OURS[language][1], new)
+        new = re.sub(r'\s*[—–]\s*', ', ', new)
+        if new != text: texts[key] = new; changed += 1   # the key stays, Sparkle looks the text up by it
+    with open(f, 'wb') as h: plistlib.dump(texts, h, fmt=plistlib.FMT_BINARY)
+print(f'Sparkle: {changed} texts without dashes')

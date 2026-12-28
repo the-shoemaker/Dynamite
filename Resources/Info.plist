@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>Dynamite</string>
 	<key>CFBundleExecutable</key>
@@ -10,6 +12,11 @@
 	<string>Dynamite</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.dan.dynomite</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Dynamite</string>
 	<key>CFBundlePackageType</key>
@@ -25,7 +32,9 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Dynamite watches paired accessory connections to show a brief Bluetooth status.</string>
+	<string>Dynamite shows when an accessory connects, and how full its battery is.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Dynamite shows files that arrive by AirDrop. It doesn’t read what’s in them.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

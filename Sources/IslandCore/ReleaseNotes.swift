@@ -41,6 +41,13 @@ public struct ReleaseNotes: Identifiable, Equatable {
         self.version = version; self.day = day; self.headline = headline; self.groups = groups
     }
 
+    /// The same, with the versions that are translated taken from the folder named after the language.
+    /// The headings stay English there too: they are the names of the groups.
+    public static func load(from directory: URL, language: String) -> [ReleaseNotes] {
+        let translated = Dictionary(load(from: directory.appendingPathComponent(language)).map { ($0.version, $0) }) { a, _ in a }
+        return load(from: directory).map { translated[$0.version] ?? $0 }
+    }
+
     /// Newest first. Unreadable files are left out.
     public static func load(from directory: URL) -> [ReleaseNotes] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
