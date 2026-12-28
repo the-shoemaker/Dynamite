@@ -4,7 +4,7 @@
 
 **Dynamite shows volume, brightness, battery, Focus and other status changes in your Mac's notch.** On displays without a notch, it uses a small floating pill.
 
-[**Download 1.1.0**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
+[**Download 1.2.0**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
 Free and open source · Apple Silicon · macOS 14 or later, tested on macOS 27 · Signed and notarized by Apple
 
@@ -62,7 +62,7 @@ Coming from 1.0.8 or older? macOS may ask for Accessibility and other permission
 
 ## Privacy
 
-Dynamite has no account, analytics or tracking. It never records microphone audio.
+Dynamite has no account, analytics or tracking. It never records microphone audio. The [full privacy policy](https://nsbmedia.ch/datenschutz/dynamite) is in German and English.
 
 It uses the network for three things:
 - **Internet status:** while the offline or online activity is on, it pings `9.9.9.9` (Quad9). You can enter another address in Settings.
@@ -84,7 +84,7 @@ A popup with a button, such as turning on Low Power Mode, always stays. The deta
 ## Known limits
 
 - **AirDrop:** only completed files received in Downloads. Requests and progress still use Apple's windows.
-- **Clock:** some controls need Clock in English. If several timers finish together, only the first uses Dynamite.
+- **Clock:** the controls work in every language of the Clock app, but have only been tried in English. If several timers finish together, only the first uses Dynamite.
 - **AirPods:** which battery values are available depends on the model and firmware.
 - **External displays:** brightness works with supported displays and compatible MonitorControl profiles. Other displays keep their normal handling.
 - **Internet status:** if your network blocks ping, Dynamite can show offline although the internet works. Choose another address in that case.

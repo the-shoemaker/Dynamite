@@ -5,9 +5,9 @@ import Foundation
     static func main() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("diagnostic-test-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let recorder = PerformanceDiagnostic(root: root, interval: 0.03, duration: 0.2)
+        let recorder = PerformanceDiagnostic(root: root, interval: 0.03, duration: 1)
         recorder.start(); recorder.start()
-        // A busy Mac needs longer than the 0.2 seconds of the test itself.
+        // A busy Mac needs longer than the one second of the test itself.
         for _ in 0..<100 where recorder.active { wait(0.1) }
         precondition(!recorder.active && recorder.status == "Completed 12-hour test")
         let first = recorder.folder!
@@ -16,7 +16,7 @@ import Foundation
         precondition(rows.first?["event"] as? String == "started")
         precondition(rows.last?["event"] as? String == "ended")
         let samples = rows.filter { $0["event"] as? String == "sample" }
-        precondition(samples.count >= 2 && samples.count <= 9)
+        precondition(samples.count >= 2 && samples.count <= 36)
         precondition((samples[0]["physical_footprint_bytes"] as? NSNumber)?.uint64Value ?? 0 > 0)
         let before = try Data(contentsOf: first.appendingPathComponent("metrics.jsonl"))
         wait(0.15)

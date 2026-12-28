@@ -21,6 +21,7 @@ cask "dynamite" do
   uninstall quit: "com.dan.dynomite"
 
   zap trash: [
+    "~/Library/Application Support/Dynamite",
     "~/Library/Caches/com.dan.dynomite",
     "~/Library/HTTPStorages/com.dan.dynomite",
     "~/Library/Preferences/com.dan.dynomite.plist",

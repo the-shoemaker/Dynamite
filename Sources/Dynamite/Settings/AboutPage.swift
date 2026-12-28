@@ -28,7 +28,7 @@ struct AboutPage: View {
                 .init("On the network", "While Internet offline or online is on, it pings 9.9.9.9 (Quad9), or the address you enter, to notice when the connection drops. It asks GitHub for new versions when you check, or by itself if you turn on Check Automatically. Only then it also looks for notices on nsbmedia.ch when you open the settings or the menu, once a day at most. The server sees your IP address and the name of the file, and nothing about you or your Mac."),
                 .init("What it reads", "It reacts to the volume, brightness, keyboard light and Caps Lock keys, and doesn’t see what you type. It checks whether the microphone is muted and never records sound. With your permission it reads the current Focus, and looks in Downloads for files that arrive by AirDrop.")
             ],
-            policy: nil, // Until there is a page for Dynamite on nsbmedia.ch.
+            policy: URL(string: "https://nsbmedia.ch/datenschutz/dynamite"),
             credits: [
                 .init("Sparkle", "Finds and installs updates.", terms: "MIT License", url: URL(string: "https://sparkle-project.org"), licence: licence("Sparkle-LICENSE")),
                 .init("Dynamite", "This app.", terms: "WTFPL, version 2", url: URL(string: "https://github.com/the-shoemaker/Dynamite"), licence: licence("Dynamite-LICENSE"))
