@@ -4,7 +4,7 @@ cask "dynamite" do
 
   url "https://github.com/__REPO__/releases/download/v#{version}/Dynamite-__BUILD__.zip"
   name "Dynamite"
-  desc "Compact, animated Mac status updates in the notch or a floating pill"
+  desc "Compact, animated status updates in the notch or a floating pill"
   homepage "https://github.com/__REPO__"
 
   livecheck do
