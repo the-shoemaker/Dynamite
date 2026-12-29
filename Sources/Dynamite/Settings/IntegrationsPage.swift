@@ -35,7 +35,7 @@ struct IntegrationsPage: View {
                 }
             }
             PartCard {
-                PartLink(String(localized: "Recheck permissions and connections")) {
+                PartAction("Permissions and connections", "Check again") {
                     bluetooth.refreshDevices()
                     model.refreshConnections()
                 }.partSpot("recheck")

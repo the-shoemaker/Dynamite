@@ -45,7 +45,10 @@ struct AboutPage: View {
             guard let folder = Bundle.main.resourceURL?.appendingPathComponent("ReleaseNotes") else { return [] }
             return ReleaseNotes.load(from: folder, language: AppScreenWords.language).map { notes in
                 func points(_ title: String) -> [String] { notes.groups.filter { $0.title == title }.flatMap(\.points) }
-                let day = notes.day.map { String(format: "%04d-%02d-%02d", $0.year ?? 0, $0.month ?? 0, $0.day ?? 0) }
+                let day = notes.day.map { day in
+                    String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+                        + (day.hour.map { String(format: " %02d:%02d", $0, day.minute ?? 0) } ?? "")
+                }
                 return PartApp.Release(notes.version, day: day, headline: notes.headline ?? "Dynamite \(notes.version)",
                                        new: points("New"), better: points("Better") + points(""), fixed: points("Fixed"))
             }

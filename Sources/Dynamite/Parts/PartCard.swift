@@ -10,6 +10,7 @@ import SwiftUI
 //             PartPicker("Theme", selection: $theme) { ForEach(Theme.allCases) { Text($0.title).tag($0) } }
 //             PartSlider("Size", value: $size, in: 10...40, step: 1) { "\(Int($0)) pt" }
 //             PartLink("Shortcuts", page: "general/shortcuts")
+//             PartAction("Library", "Reload") { reload() }                 // a row that does something
 //         }
 //     }
 
@@ -119,13 +120,14 @@ private struct PartEachText<Label: View>: View {
 
 /// A row's name on the left and what belongs to it on the right. If both don't fit, the name wraps first, but keeps room for a whole word.
 /// Only then does the right side get narrower. An HStack would squeeze a button to "S…" or break the name inside a word.
-/// If the right side can't get narrower, for example a menu in very large text, it goes below the name.
+/// If the right side can't get narrower, or doesn't want to (`PartGoesBelow`), it goes below the name. A menu does.
 struct PartRow: Layout {
     private let gap: CGFloat = 12, leastName: CGFloat = 120
     private func widths(_ subviews: Subviews, in width: CGFloat?) -> (name: CGFloat, end: CGFloat, isBelow: Bool) {
         let name = subviews[0].sizeThatFits(.unspecified).width, end = subviews[1].sizeThatFits(.unspecified).width
         guard let width, width.isFinite else { return (name, end, false) }
         let room = max(width - gap - min(name, leastName), 0)
+        if end > room, subviews[1][PartGoesBelow.self] { return (width, min(end, width), true) }
         let real = end <= room ? end : subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)).width
         if real > room + 1 { return (width, min(real, width), true) }
         return (max(width - gap - real, 0), real, false)
@@ -146,16 +148,35 @@ struct PartRow: Layout {
     }
 }
 
+private struct PartGoesBelow: LayoutValueKey { static let defaultValue = false }
+
+private struct PartSwitchKey: EnvironmentKey { static let defaultValue: Color? = nil }
+extension EnvironmentValues {
+    fileprivate var partSwitch: Color? { get { self[PartSwitchKey.self] } set { self[PartSwitchKey.self] = newValue } }
+}
+extension View {
+    /// The colour of all switches in here that are on, for an app whose own colour doesn't suit them, for example white or grey. Goes on the settings as a whole.
+    func partSwitches(_ colour: Color?) -> some View { environment(\.partSwitch, colour) }
+}
+
 struct PartToggleStyle: ToggleStyle {
-    func makeBody(configuration c: Configuration) -> some View {
+    func makeBody(configuration c: Configuration) -> some View { PartToggleRow(row: c) }
+}
+private struct PartToggleRow: View {
+    let row: ToggleStyleConfiguration
+    @Environment(\.partSwitch) private var colour
+    var body: some View {
         PartRow {
-            PartRowText { c.label }.accessibilityHidden(true)
-            // The switch keeps the label for VoiceOver.
-            Toggle(isOn: c.$isOn) { c.label }.labelsHidden().toggleStyle(.switch)
-            #if os(macOS)
-                .controlSize(.small)
-            #endif
+            PartRowText { row.label }.accessibilityHidden(true)
+            if let colour { control.tint(colour) } else { control }
         }
+    }
+    // The switch keeps the label for VoiceOver.
+    private var control: some View {
+        Toggle(isOn: row.$isOn) { row.label }.labelsHidden().toggleStyle(.switch)
+        #if os(macOS)
+            .controlSize(.small)
+        #endif
     }
 }
 
@@ -225,18 +246,29 @@ struct PartPicker<Value: Hashable, Options: View>: View {
     var body: some View {
         PartRow {
             PartRowText { Text(title); if let note { Text(note) } }.accessibilityHidden(true)
-            if segmented { ViewThatFits(in: .horizontal) { picker.pickerStyle(.segmented); menu } } else { menu }
+            if segmented { ViewThatFits(in: .horizontal) { picker.pickerStyle(.segmented).fixedSize(); menu.fixedSize() } } else { menu.layoutValue(key: PartGoesBelow.self, value: true) }
         }
     }
     private var menu: some View {
-        picker.pickerStyle(.menu)
         #if os(iOS)
-            // Without the menu's own margin, its text ends where the switches and values above and below do, and starts where the name does when it's below it.
-            .padding(.horizontal, -12)
+        // The system would break a long choice in very large text into lines and cut them off. So it gets smaller until it fits.
+        ViewThatFits(in: .horizontal) {
+            let menu = picker.pickerStyle(.menu)
+            menu.fixedSize()
+            menu.fixedSize().dynamicTypeSize(...(.accessibility3))
+            menu.fixedSize().dynamicTypeSize(...(.accessibility1))
+            menu.fixedSize().dynamicTypeSize(...(.xxLarge))
+            menu.fixedSize().dynamicTypeSize(...(.large))
+            menu.dynamicTypeSize(...(.large))
+        }
+        // Without the menu's own margin, its text ends where the switches and values above and below do, and starts where the name does when it's below it.
+        .padding(.horizontal, -12)
+        #else
+        picker.pickerStyle(.menu)
         #endif
     }
     private var picker: some View {
-        Picker(title, selection: selection) { options }.labelsHidden().fixedSize()
+        Picker(title, selection: selection) { options }.labelsHidden()
         #if os(iOS)
             .tint(.secondary)
         #endif
@@ -284,7 +316,7 @@ struct PartSlider: View {
     }
 }
 
-/// A row that leads somewhere: to a page of the settings (›), out of the app (↗), or does something.
+/// A row that leads somewhere: to a page of the settings (›) or out of the app (↗). One that does something is `PartAction`.
 struct PartLink: View {
     private enum Goal { case page(String), web(URL), action(() -> Void) }
     private let title: String, symbol: String?, value: String?, goal: Goal
@@ -295,9 +327,11 @@ struct PartLink: View {
     private init(ready title: String, _ symbol: String?, _ value: String?, _ goal: Goal) { self.title = title; self.symbol = symbol; self.value = value; self.goal = goal }
     init(_ title: LocalizedStringResource, _ symbol: String? = nil, value: String? = nil, page: String) { self.init(ready: title.text, symbol, value, .page(page)) }
     init(_ title: LocalizedStringResource, _ symbol: String? = nil, url: URL) { self.init(ready: title.text, symbol, nil, .web(url)) }
+    @available(*, deprecated, message: "Nobody sees on a Mac that this row can be clicked. Use PartAction(\"Name\", \"Verb\") { … }")
     init(_ title: LocalizedStringResource, _ symbol: String? = nil, action: @escaping () -> Void) { self.init(ready: title.text, symbol, nil, .action(action)) }
     @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ symbol: String? = nil, value: String? = nil, page: String) { self.init(ready: String(title), symbol, value, .page(page)) }
     @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ symbol: String? = nil, url: URL) { self.init(ready: String(title), symbol, nil, .web(url)) }
+    @available(*, deprecated, message: "Nobody sees on a Mac that this row can be clicked. Use PartAction(\"Name\", \"Verb\") { … }")
     @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ symbol: String? = nil, action: @escaping () -> Void) { self.init(ready: String(title), symbol, nil, .action(action)) }
 
     var body: some View {
@@ -328,6 +362,50 @@ struct PartLink: View {
         else { Text(title) }
     }
     private func end(_ symbol: String) -> some View { Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true) }
+}
+
+/// A row that does something. On the Mac it has a button at its end with one word, "Show" or "Remove…" (… only if something is asked first).
+/// On iPhone and iPad the whole row is the button, in the app's colour, or red if it destroys something.
+struct PartAction: View {
+    private let title: String, verb: String, note: String?, symbol: String?, destroys: Bool, action: () -> Void
+    /// `note` is the small line below the name.
+    init(_ title: LocalizedStringResource, _ verb: LocalizedStringResource, note: LocalizedStringResource? = nil, symbol: String? = nil, destroys: Bool = false, action: @escaping () -> Void) {
+        self.init(ready: title.text, verb.text, note?.text, symbol, destroys, action)
+    }
+    @_disfavoredOverload init<S: StringProtocol>(_ title: S, _ verb: S, note: S? = nil, symbol: String? = nil, destroys: Bool = false, action: @escaping () -> Void) {
+        self.init(ready: String(title), String(verb), note.map { String($0) }, symbol, destroys, action)
+    }
+    private init(ready title: String, _ verb: String, _ note: String?, _ symbol: String?, _ destroys: Bool, _ action: @escaping () -> Void) {
+        self.title = title; self.verb = verb; self.note = note; self.symbol = symbol; self.destroys = destroys; self.action = action
+    }
+    var body: some View {
+        #if os(macOS)
+        LabeledContent { Button(verb, role: destroys ? .destructive : nil, action: action).accessibilityLabel(verb + ", " + title) } label: {
+            if let symbol { Label(title, systemImage: symbol) } else { Text(title) }
+            if let note { Text(note) }
+        }
+        #else
+        Button(role: destroys ? .destructive : nil, action: action) {
+            HStack(spacing: 0) {
+                PartRowText {
+                    Group { if let symbol { Label(title, systemImage: symbol) } else { Text(title) } }.foregroundStyle(destroys ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
+                    if let note { Text(note) }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(PartRowButtonStyle())
+        #endif
+    }
+}
+
+/// "Show Welcome Again", the same in every app: a card of its own near the end of General. The search finds it as "welcome".
+struct PartWelcomeAgain: View {
+    let show: () -> Void
+    init(_ show: @escaping () -> Void) { self.show = show }
+    var body: some View {
+        PartCard { PartAction(partSay("Show Welcome Again", "Willkommen nochmals zeigen"), partSay("Show", "Zeigen"), action: show).partSpot("welcome") }
+    }
 }
 
 /// The whole row can be pressed, up to the edges of the card.

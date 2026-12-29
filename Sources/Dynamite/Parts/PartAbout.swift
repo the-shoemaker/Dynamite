@@ -24,14 +24,18 @@ struct PartApp {
         }
     }
     struct Release: Identifiable {
-        let version: String, day: Date?, headline: String, new: [String], better: [String], fixed: [String]
+        let version: String, day: Date?, hasTime: Bool, headline: String, new: [String], better: [String], fixed: [String]
         var id: String { version }
-        /// `day` as "2026-12-28". Nil until it is out.
+        /// When it came out, "28.12.2026, 17:59", because there can be several versions in a day. Without a known time only the day.
+        var released: String? { day.map { hasTime ? PartDate.dayAndTime($0).replacingOccurrences(of: " PM", with: "\u{a0}PM").replacingOccurrences(of: " AM", with: "\u{a0}AM") : PartDate.day($0) } }
+        /// `day` as "2026-12-28 17:59" in Swiss time, which everybody sees in their own. "2026-12-28" if the time isn't known. Nil until it is out.
         init(_ version: String, day: String?, headline: String, new: [String] = [], better: [String] = [], fixed: [String] = []) {
-            self.version = version; self.day = day.flatMap(PartDate.from); self.headline = headline; self.new = new; self.better = better; self.fixed = fixed
+            self.version = version; let exact = day.flatMap(PartDate.moment); self.day = exact ?? day.flatMap(PartDate.from); hasTime = exact != nil; self.headline = headline; self.new = new; self.better = better; self.fixed = fixed
         }
     }
 
+    /// The icon is 128 points big in About, so on an iPhone it needs at least 384 pixels, better 1024. The one that comes with an iPhone app by itself only has 120 and gets blurry:
+    /// put a big one into the asset catalog.
     let name: String, icon: Image
     /// One or two colours from the icon.
     let glow: [Color]
@@ -39,11 +43,16 @@ struct PartApp {
     var build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     var privacy: [Text], policy: URL?
     var credits: [Credit] = []
+    /// Small, below all credits, for example that the app has nothing to do with the maker of a server it works with. Translated already.
+    var creditsNote: String?
     /// Newest first.
     var releases: [Release]
     var support = URL(string: "https://nsbmedia.ch/support"), website: URL?, source: URL?
     /// iPhone and iPad: what "Share" passes on.
     var share: URL?
+    /// A big logo of the app's own at the top of About instead of the icon, in the size it brings along, for example `{ AnyView(BigLogo()) }`. Drawn with shapes, or a picture with three times as many pixels as points.
+    /// If it moves, it has to stand still with Reduce Motion. The welcome and the update screens keep the icon.
+    var logo: (@MainActor @Sendable () -> AnyView)?
 }
 
 /// Mac: what the app's own updater knows right now. Made anew whenever that changes.
@@ -103,13 +112,16 @@ struct PartAbout: View {
     #endif
     private var hero: some View {
         VStack(spacing: 5) {
-            app.icon.resizable().scaledToFit().frame(width: 128, height: 128)
-                .shadow(color: .black.opacity(0.22), radius: 14, y: 7)
-                .padding(.bottom, 8).accessibilityHidden(true)
+            Group {
+                if let logo = app.logo { logo() }
+                else { app.icon.resizable().scaledToFit().frame(width: 128, height: 128).shadow(color: .black.opacity(0.22), radius: 14, y: 7) }
+            }
+            .background { PartGlow(colours: app.glow) }
+            .padding(.bottom, 8).accessibilityHidden(true)
             SwiftUI.Text(verbatim: app.name).font(Self.nameFont).accessibilityAddTraits(.isHeader).partTopMarker()
             SwiftUI.Text(partSay("Version", "Version") + " " + app.version).font(Self.versionFont).monospacedDigit().textSelection(.enabled).help("Build " + app.build)
-            if let first = app.releases.first, first.version == app.version, let day = first.day {
-                SwiftUI.Text(partSay("Released %@", "Erschienen am %@", PartDate.day(day))).font(.subheadline).foregroundStyle(.secondary)
+            if let first = app.releases.first, first.version == app.version, let released = first.released {
+                SwiftUI.Text(partSay("Released %@", "Erschienen am %@", released)).font(.subheadline).foregroundStyle(.secondary)
             }
             #if os(macOS)
             Button(action: quit) {
@@ -118,10 +130,8 @@ struct PartAbout: View {
             .controlSize(.large).partSpot("quit").padding(.top, 12)
             #endif
         }
-        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
         .padding(.top, 6)
-        // Its middle is the middle of the icon.
-        .background(alignment: .top) { PartGlow(colours: app.glow).padding(.top, 6 + 64 - 300) }
     }
 
     private var links: some View {
@@ -197,7 +207,7 @@ struct PartReleaseCard: View {
                     Spacer(minLength: 12)
                     Text(release.version).font(.caption.weight(.semibold)).monospacedDigit().padding(.horizontal, 9).padding(.vertical, 3).background(Color.primary.opacity(0.1), in: .capsule)
                 }
-                if let day = release.day { Text(PartDate.day(day)).font(.partSmall).foregroundStyle(.secondary) }
+                if let released = release.released { Text(released).font(.partSmall).foregroundStyle(.secondary) }
             }
             group(partSay("New", "Neu"), "sparkles", release.new)
             group(partSay("Better", "Besser"), "wand.and.rays", release.better)
@@ -259,13 +269,14 @@ private struct PartCredits: View {
                         Text(work.terms).font(.partSmall).foregroundStyle(.secondary)
                         if let licence = work.licence {
                             let isOpen = open.name == work.id
-                            Button(isOpen ? partSay("Hide Licence", "Lizenz ausblenden") : partSay("Show Licence", "Lizenz anzeigen")) { open.name = isOpen ? nil : work.id }
+                            Button(isOpen ? partSay("Hide License", "Lizenz ausblenden") : partSay("Show License", "Lizenz anzeigen")) { open.name = isOpen ? nil : work.id }
                                 .buttonStyle(.bordered).controlSize(.small).padding(.top, 5)
                             if isOpen { Text(licence).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
                         }
                     }
                     .padding(PartStyle.inset + 2).frame(maxWidth: .infinity, alignment: .leading).partCard()
                 }
+                if let note = app.creditsNote { Text(note).font(.partSmall).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, PartStyle.inset + 2) }
             }
         }
     }

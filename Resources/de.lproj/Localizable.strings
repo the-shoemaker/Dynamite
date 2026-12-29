@@ -107,7 +107,6 @@
 "Startup and windows" = "Start und Fenster";
 "Show in menu bar" = "In der Menüleiste zeigen";
 "Keep settings on top" = "Einstellungen immer im Vordergrund";
-"Show Welcome Again" = "Willkommen nochmals zeigen";
 "Display" = "Bildschirm";
 "Show activities on" = "Aktivitäten zeigen auf";
 "Display with pointer" = "Bildschirm mit dem Zeiger";
@@ -237,7 +236,7 @@
 "Use New Helper" = "Neues verwenden";
 "In use" = "In Gebrauch";
 "Not used" = "Nicht in Gebrauch";
-"Recheck permissions and connections" = "Rechte und Verbindungen nochmals prüfen";
+"Permissions and connections" = "Rechte und Verbindungen";
 "Connecting…" = "Verbindet …";
 "Not connected" = "Nicht verbunden";
 "Personal Hotspot connected" = "Persönlicher Hotspot verbunden";

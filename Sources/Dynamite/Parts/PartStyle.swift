@@ -11,17 +11,48 @@ enum PartStyle {
     static let radius: CGFloat = 22, inset: CGFloat = 18, rowHeight: CGFloat = 52, icon: CGFloat = 28
     static let column: CGFloat = 620, margin: CGFloat = 16, gap: CGFloat = 28
     #endif
-    /// The card is a touch darker (or lighter) than the page and has a fine outline. Always both.
+    /// Mac: the card is a touch darker (or lighter) than the page and has a fine outline. Always both.
     static let fill = 0.045, outline = 0.09
 }
 
 extension View {
     /// The one card. For rows use `PartCard`, which has this built in.
-    func partCard() -> some View {
-        background(Color.primary.opacity(PartStyle.fill), in: .rect(cornerRadius: PartStyle.radius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: PartStyle.radius, style: .continuous).strokeBorder(Color.primary.opacity(PartStyle.outline)).allowsHitTesting(false) }
-    }
+    /// iPhone and iPad: as in Apple's Settings, a plain card on a grey page, without an outline.
+    func partCard() -> some View { modifier(PartCardLook()) }
 }
+
+private struct PartCardLook: ViewModifier {
+    private let shape = RoundedRectangle(cornerRadius: PartStyle.radius, style: .continuous)
+    #if os(macOS)
+    func body(content: Content) -> some View {
+        // Rows that come or open up are uncovered as the card grows. Without this they lay over the note below it for a moment.
+        content.clipShape(shape).background(Color.primary.opacity(PartStyle.fill), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(PartStyle.outline)).allowsHitTesting(false) }
+    }
+    #else
+    @Environment(\.partIsOnPage) private var isOnPage
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        // On a page of the app's own, which can be white, the system's card would be white on white. There it is a light grey.
+        // Rows that come or open up are uncovered as the card grows. Without this they lay over the note below it for a moment.
+        content.clipShape(shape).background(Color(uiColor: isOnPage ? .secondarySystemGroupedBackground : .tertiarySystemFill), in: shape)
+            // Only for people who asked for more contrast in the system settings.
+            .overlay { if contrast == .increased { shape.strokeBorder(Color.primary.opacity(0.4)).allowsHitTesting(false) } }
+    }
+    #endif
+}
+
+#if os(iOS)
+private struct PartIsOnPage: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// The card stands on the grey ground of a `PartPage`.
+    fileprivate(set) var partIsOnPage: Bool { get { self[PartIsOnPage.self] } set { self[PartIsOnPage.self] = newValue } }
+}
+extension View {
+    /// The grey ground of a settings page. In a sheet the system lets the first page shine through and paints the pages opened from it; with this, all are the same.
+    func partGround() -> some View { environment(\.partIsOnPage, true).background(Color(uiColor: .systemGroupedBackground), ignoresSafeAreaEdges: .all) }
+}
+#endif
 
 // MARK: - Words
 
@@ -67,6 +98,13 @@ enum PartDate {
         let parts = text.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return Calendar(identifier: .gregorian).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+    }
+    /// From "2026-12-28 17:59", as it is in Switzerland then. Nil without a time.
+    static func moment(_ text: String) -> Date? {
+        guard text.range(of: #"^\d{4}-\d{2}-\d{2}[ T]([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil else { return nil }
+        let parts = text.split { "- T:".contains($0) }.compactMap { Int($0) }
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "Europe/Zurich") ?? .current
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4]))
     }
 
     /// What the system settings say, under Language & Region. Read each time, so a change counts at once.

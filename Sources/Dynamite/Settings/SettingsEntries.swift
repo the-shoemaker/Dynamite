@@ -18,10 +18,10 @@ enum SettingsEntries {
         PartEntry(.ready(partSay("Open at Login", "Beim Anmelden öffnen")), page: "general", also: "start at login, autostart, launch at startup, start automatically, login items, Anmeldung, automatisch starten, Anmeldeobjekte", spot: "login")
         PartEntry("Show in menu bar", page: "general", also: "menu bar icon, status icon, hide icon, tray, Menüleiste, Symbol ausblenden", spot: "menubar")
         PartEntry("Keep settings on top", page: "general", also: "floating window, always on top, in front, Vordergrund, immer oben, Fenster", spot: "ontop")
-        PartEntry("Show Welcome Again", page: "general", also: "setup assistant, first start, permissions, introduction, onboarding, Willkommen, Einrichtung, Assistent, Rechte", spot: "welcome")
         PartEntry("Show activities on", page: "general", also: "display, screen, monitor, external display, which screen, pointer, notch, Bildschirm, Monitor, externer Monitor, Zeiger", spot: "display")
         PartEntry("Pause all activities", page: "general", also: "turn off, disable, stop, mute, do not disturb, resume, quiet, pausieren, anhalten, ausschalten, fortsetzen, Ruhe", spot: "pause")
         PartEntry("Performance test", page: "general", also: "cpu, memory, diagnostics, slow, battery use, log files, debug, 12 hours, Leistungstest, Speicher, Diagnose, langsam, Protokoll, 12 Stunden", spot: "performance")
+        PartEntry(.ready(partSay("Show Welcome Again", "Willkommen nochmals zeigen")), page: "general", also: "setup assistant, first start, permissions, introduction, onboarding, Willkommen, Einrichtung, Assistent, Rechte", spot: "welcome")
 
         PartEntry("Activities", page: "activities", also: "island, notch, popups, notifications, alerts, Aktivitäten, Hinweise, Mitteilungen")
         PartEntry("Preview", page: "activities", also: "try, test, example, macbook, external display, dark background, show on screen, Vorschau, ausprobieren, Beispiel, dunkler Hintergrund", spot: "preview")
@@ -46,7 +46,7 @@ enum SettingsEntries {
         if raycastHelper {
             PartEntry("Raycast keyboard brightness", page: "integrations", section: "Current state", also: "raycast helper, trust, extension, Raycast-Helfer, Tastaturbeleuchtung, Erweiterung", spot: "state/raycast")
         }
-        PartEntry("Recheck permissions and connections", page: "integrations", also: "refresh, retry, reconnect, not working, neu prüfen, aktualisieren, geht nicht, funktioniert nicht", spot: "recheck")
+        PartEntry("Permissions and connections", page: "integrations", also: "recheck, check again, refresh, retry, reconnect, not working, neu prüfen, aktualisieren, geht nicht, funktioniert nicht", spot: "recheck")
 
         PartEntry(.ready(PartTab.about.title), page: "about", also: "about, version, app info, what’s new, changelog, release notes, new features, Über, Was ist neu, Neuerungen")
         PartEntry("Updates", page: "about", also: "check now, new version, upgrade, sparkle, last checked, Aktualisierung, neue Version, jetzt suchen", spot: "updates")

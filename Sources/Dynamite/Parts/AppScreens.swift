@@ -12,6 +12,7 @@ import UserNotifications
 //         permissions: [.accessibility(reason: "Lets Elyxar press play and pause for you.")],
 //         update: { updater.checkForUpdates() },
 //         automaticUpdates: ({ updater.automatic }, { updater.automatic = $0 })))    // Mac: the welcome asks about it
+// An app that is also on the iPhone sets that last one afterwards, inside #if os(macOS): about.automaticUpdates = (…). An iPhone has no updater of its own.
 //     screens.start(isNewUser: !usedBefore)   // once, when the app has finished launching
 //     screens.check()                         // when the user opens the app or its window
 //
@@ -689,13 +690,18 @@ private struct AppScreenPage<Top: View, Middle: View, Buttons: View>: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) { buttons }.frame(maxWidth: 360).padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 20)
                 .modifier(AppScreenMeasure())
-                .frame(maxWidth: .infinity).background(.background)
-                // Long text runs out softly above the buttons. With nothing underneath, it can't be seen.
-                .overlay(alignment: .top) {
-                    Rectangle().fill(.background).mask { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom) }
-                        .frame(height: 28).offset(y: -28).allowsHitTesting(false).accessibilityHidden(true)
+                .frame(maxWidth: .infinity)
+                // Long text runs out softly on its way behind the buttons. With nothing underneath, it can't be seen.
+                .background {
+                    Rectangle().fill(.background)
+                        .mask { VStack(spacing: 0) { PartFade.edge(.top).frame(height: 76); Color.black } }
+                        .padding(.top, -48).ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
                 }
         }
+        #if os(iOS)
+        // An iPad's sheet is see-through. Without a ground of its own, the page would have another colour than the part around the buttons.
+        .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .all)
+        #endif
     }
 
     private func point(_ p: AppScreenPoint) -> some View {

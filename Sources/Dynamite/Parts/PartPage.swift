@@ -2,7 +2,7 @@ import SwiftUI
 
 // A page of the settings, with its title and top edge. Part of AppParts: change it there, never inside an app.
 //
-// Mac: nothing at the top at first. Once the page is scrolled, it blurs softly under the window buttons and the small title appears.
+// Mac: nothing at the top at first. Once the page is scrolled, it fades softly behind the small title that appears, see PartFade.swift.
 // iPhone and iPad: the system's own navigation bar does the same.
 
 struct PartPage<Content: View>: View {
@@ -24,6 +24,9 @@ struct PartPage<Content: View>: View {
             .padding(.horizontal, PartStyle.margin).padding(.top, 8).padding(.bottom, 32)
             .frame(maxWidth: .infinity)
         }
+        #if os(iOS)
+        .partGround()
+        #endif
         .partTop(title)
         .partLands()
     }
@@ -48,7 +51,10 @@ private struct PartSoftTop: ViewModifier {
 @MainActor
 private final class PartTopState: ObservableObject {
     @Published var isScrolled = false
+    /// How much of the fade shows, from 0 to 1: all of it once the page has moved a little.
+    @Published var fade = 0.0
     func set(_ scrolled: Bool) { if scrolled != isScrolled { isScrolled = scrolled } }
+    func set(moved: CGFloat) { let new = min(max(moved / 36, 0), 1); if new != fade { fade = new } }
 }
 private struct PartTopKey: EnvironmentKey { static let defaultValue: PartTopState? = nil }
 private extension EnvironmentValues {
@@ -101,7 +107,15 @@ private struct PartTop: ViewModifier {
     func body(content: Content) -> some View {
         // Not `safeAreaBar`: on macOS 26 and 27 its blur stays as a band after scrolling back up. Tested with real scroll events.
         content.modifier(NoSystemEdge()).safeAreaPadding(.top, Self.height)
-            .overlay(alignment: .top) { SoftBlur().frame(height: 64).opacity(state.isScrolled ? 1 : 0).allowsHitTesting(false) }
+            .modifier(PartMoved(state: state))
+            // It passes behind the title and stays faintly there: the window's edge comes right after it.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black.opacity(1 - state.fade * (1 - PartFade.rest)).frame(height: 14)
+                    PartFade.edge(.top, rest: PartFade.rest, strength: state.fade).frame(height: 86)
+                    Color.black
+                }
+            }
             .overlay(alignment: .top) {
                 Text(title).font(.headline).lineLimit(1).opacity(state.isScrolled ? 1 : 0)
                     .frame(maxWidth: .infinity).frame(height: Self.height).padding(.horizontal, 90)
@@ -119,19 +133,15 @@ private struct NoSystemEdge: ViewModifier {
     }
 }
 
-/// The system's own title bar material, running out softly towards the bottom.
-private struct SoftBlur: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .headerView; view.blendingMode = .withinWindow; view.state = .active
-        let mask = NSImage(size: NSSize(width: 1, height: 64), flipped: false) { rect in
-            NSGradient(colorsAndLocations: (.black.withAlphaComponent(0), 0), (.black.withAlphaComponent(0.6), 0.3), (.black, 0.6), (.black, 1))?.draw(in: rect, angle: 90)
-            return true
+/// Tells how far the page has moved. macOS 14 only knows whether the title has gone.
+private struct PartMoved: ViewModifier {
+    @ObservedObject var state: PartTopState
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in state.set(moved: y) }
+        } else {
+            content.onChange(of: state.isScrolled) { _, scrolled in state.set(moved: scrolled ? 100 : 0) }
         }
-        mask.resizingMode = .stretch
-        view.maskImage = mask
-        return view
     }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 #endif

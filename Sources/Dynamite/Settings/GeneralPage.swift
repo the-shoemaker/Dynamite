@@ -12,7 +12,6 @@ struct GeneralPage: View {
                 PartLogin()
                 Toggle("Show in menu bar", isOn: $settings.preferences.showMenuBarIcon).partSpot("menubar")
                 Toggle("Keep settings on top", isOn: $settings.preferences.keepSettingsOnTop).partSpot("ontop")
-                PartLink(String(localized: "Show Welcome Again")) { showWelcome() }.partSpot("welcome")
             }
             PartCard("Display") {
                 PartPicker("Show activities on", selection: $settings.preferences.placement) {
@@ -25,6 +24,7 @@ struct GeneralPage: View {
             PartCard("Performance test", note: "Records CPU, memory and occasional stack samples for 12 hours. Files stay on this Mac.") {
                 PerformanceTestRow(diagnostic: diagnostic).partSpot("performance")
             }
+            PartWelcomeAgain { showWelcome() }
         }
     }
 }

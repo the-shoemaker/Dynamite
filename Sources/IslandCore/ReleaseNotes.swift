@@ -3,7 +3,7 @@ import Foundation
 /// One version's notes, read from `release-notes/<version>.md`. The same file
 /// is the GitHub release text, the update window and "What's New" in About.
 ///
-///     <!-- 2026-12-28 | Headline -->
+///     <!-- 2026-12-28 07:43 | Headline -->
 ///     ### New
 ///     - A point
 public struct ReleaseNotes: Identifiable, Equatable {
@@ -13,6 +13,7 @@ public struct ReleaseNotes: Identifiable, Equatable {
         public var id: String { title }
     }
     public let version: String
+    /// When it came out, in Swiss time. Hour and minute are nil if only the day is known.
     public let day: DateComponents?
     public let headline: String?
     public let groups: [Group]
@@ -26,8 +27,9 @@ public struct ReleaseNotes: Identifiable, Equatable {
         for line in markdown.components(separatedBy: .newlines).map({ $0.trimmingCharacters(in: .whitespaces) }) {
             if line.hasPrefix("<!--"), line.hasSuffix("-->"), headline == nil {
                 let parts = line.dropFirst(4).dropLast(3).split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-                let numbers = (parts.first ?? "").split(separator: "-").compactMap { Int($0) }
-                if numbers.count == 3 { day = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2]) }
+                if let when = (parts.first ?? "").wholeMatch(of: #/(\d{4})-(\d{2})-(\d{2})(?: ([01]\d|2[0-3]):([0-5]\d))?/#)?.output {
+                    day = DateComponents(year: Int(when.1), month: Int(when.2), day: Int(when.3), hour: when.4.flatMap { Int($0) }, minute: when.5.flatMap { Int($0) })
+                }
                 if parts.count == 2 { headline = parts[1] }
             } else if line.hasPrefix("### ") {
                 groups.append(Group(title: String(line.dropFirst(4)), points: []))

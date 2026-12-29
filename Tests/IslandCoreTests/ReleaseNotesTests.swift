@@ -5,7 +5,7 @@ import Testing
 struct ReleaseNotesTests {
     @Test func readsDateHeadlineAndGroups() throws {
         let notes = try #require(ReleaseNotes(version: "1.2.0", markdown: """
-        <!-- 2026-12-28 | A headline -->
+        <!-- 2026-12-28 07:43 | A headline -->
         ### New
         - First
         - Second
@@ -14,10 +14,16 @@ struct ReleaseNotesTests {
         - Third
         ### Empty
         """))
-        #expect(notes.day == DateComponents(year: 2026, month: 12, day: 28))
+        #expect(notes.day == DateComponents(year: 2026, month: 12, day: 28, hour: 7, minute: 43))
         #expect(notes.headline == "A headline")
         #expect(notes.groups.map(\.title) == ["New", "Fixed"])
         #expect(notes.groups[0].points == ["First", "Second"])
+    }
+    @Test func timeIsOptionalAndHasToBeReal() {
+        func day(_ text: String) -> DateComponents? { ReleaseNotes(version: "1.0.0", markdown: "<!-- \(text) | H -->\n- P")?.day }
+        #expect(day("2026-12-28") == DateComponents(year: 2026, month: 12, day: 28))
+        #expect(day("2026-12-28 00:05") == DateComponents(year: 2026, month: 12, day: 28, hour: 0, minute: 5))
+        for wrong in ["2026-12-28 24:00", "2026-12-28 7:43", "soon"] { #expect(day(wrong) == nil) }
     }
     @Test func plainListsWorkAndOtherFilesAreIgnored() {
         #expect(ReleaseNotes(version: "1.0.0", markdown: "Intro\n- Only")?.groups == [.init(title: "", points: ["Only"])])
@@ -30,7 +36,7 @@ struct ReleaseNotesTests {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".md") }
         let notes = ReleaseNotes.load(from: folder)
         #expect(notes.count == files.count)
-        #expect(notes.allSatisfy { $0.day != nil && $0.headline != nil })
+        #expect(notes.allSatisfy { $0.day?.hour != nil && $0.headline != nil })
         let ordered = zip(notes, notes.dropFirst()).allSatisfy { $0.version.compare($1.version, options: .numeric) == .orderedDescending }
         #expect(ordered)
     }
