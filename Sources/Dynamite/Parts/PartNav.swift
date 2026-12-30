@@ -52,8 +52,9 @@ final class PartNav: ObservableObject {
     @Published var text = "" { didSet { if text != oldValue { hits = PartHit.find(text, in: entries()); chosen = hits.first?.id } } }
     @Published private(set) var hits: [PartHit] = []
     @Published var chosen: String?
-    /// The row that is lit up right now.
-    @Published private(set) var lit: String?
+    /// The row that is lit up right now. Kept apart, so that lighting one up redraws that row and not all of the settings.
+    var lit: String? { glow.lit }
+    fileprivate let glow = PartGlow()
     @Published private(set) var aim: Aim?
     /// Pages with a small dot in the Mac sidebar, such as "about" while an update is waiting. Rarely, and gone once it's dealt with.
     @Published var dots: Set<String> = []
@@ -67,7 +68,7 @@ final class PartNav: ObservableObject {
     /// Titles and symbols of the pages, for the list of results. `PartSettings` fills it in.
     var names: [String: PartTab] = [:]
     func tabOf(_ page: String) -> PartTab? { names[String(page.split(separator: "/").first ?? "")] }
-    private var turn = 0, landed = 0, aimed = Date.distantPast, seen: Set<String> = [], shining: Task<Void, Never>?
+    private var turn = 0, landed = 0, aimed = Date.distantPast, shining: Task<Void, Never>?
 
     /// `entries` is asked anew for each search, because what there is can depend on the settings themselves.
     init(start: String, defaults: UserDefaults = .standard, key: String = "settingsPage", @PartEntries entries: @escaping () -> [PartEntry] = { [] }) {
@@ -85,6 +86,8 @@ final class PartNav: ObservableObject {
         if tab != first { tab = first; defaults.set(first, forKey: key) }
         path = page == first ? [] : [page]
         #else
+        // Already open: back to it, instead of the same page once more on top.
+        if let at = path.firstIndex(of: page) { if at < path.count - 1 { path = Array(path.prefix(at + 1)) }; return }
         path = page == first ? [first] : path.first == first || path.isEmpty && page != first ? path.filter { $0 != page } + [page] : [first, page]
         #endif
     }
@@ -113,55 +116,66 @@ final class PartNav: ObservableObject {
     // MARK: Getting to the row
 
     /// Whether a row is there and fully in sight, for an app's test that opens every entry.
-    func sees(_ spot: String) -> Bool {
-        #if os(macOS)
-        return seen.contains(spot) && spots[spot]?.view?.isInSight ?? true
-        #else
-        return seen.contains(spot)
-        #endif
-    }
-    #if os(macOS)
-    fileprivate var spots: [String: PartSpotView.Weak] = [:]
-    #endif
-    func saw(_ spot: String, _ visible: Bool) { if visible { seen.insert(spot) } else { seen.remove(spot) } }
+    func sees(_ spot: String) -> Bool { places[spot]?.view?.isInSight ?? false }
+    fileprivate var places: [String: PartPlace.Weak] = [:]
 
     /// Every page that is alive gets the aim: the first screen, the one opened from it, a sheet. Only the one with the row on it lands.
-    fileprivate func land(on proxy: ScrollViewProxy, rows: PartRows, isNew: Bool) async {
+    ///
+    /// A page that is still coming in is at the right place before anyone sees it, so nothing scrolls. One that already stands scrolls there softly.
+    /// Either way the row lights up only once everything is still.
+    fileprivate func land(_ rows: PartRows) async {
+        let isNew = rows.isNew
+        defer { rows.isNew = false }
         guard let aim, aim.turn != landed, Date() < aimed + 4 else { return }
-        // A page still on its way in: only once it stands.
-        #if os(macOS)
-        try? await Task.sleep(for: .seconds(isNew ? 0.12 : 0.03))
-        #else
-        try? await Task.sleep(for: .seconds(isNew ? 0.55 : 0.05))
-        #endif
         // The row may come a moment later, for example once its page has loaded something.
-        while rows.names[aim.spot] == nil {
+        // Counted in steps and not by the clock: while a slow device is still building the page, none go by.
+        var steps = 0
+        while rows.places[aim.spot]?.view?.isReady != true {
+            try? await Task.sleep(for: Self.step)
+            steps += 1
+            if steps > 15 { rows.isNew = false }
             guard !Task.isCancelled, aim.turn != landed, Date() < aimed + 4 else { return }
-            try? await Task.sleep(for: .seconds(0.05))
         }
-        guard !Task.isCancelled, aim.turn != landed else { return }
+        guard let place = rows.places[aim.spot]?.view else { return }
         landed = aim.turn
-        // In sight already, nothing moves.
-        if !seen.contains(aim.spot) { withAnimation(isNew ? nil : .smooth(duration: 0.35)) { proxy.scrollTo(aim.spot, anchor: .center) } }
-        shining?.cancel()
+        shining?.cancel(); glow.lit = nil
+        let arrives = isNew && rows.isNew, moves = !place.isInSight(margin: 8)
+        if moves { rows.isMoved = arrives; place.bringIntoSight(softly: !arrives) }
+        // Until then `arrange` keeps it there.
+        for _ in 0..<(arrives ? Self.arrival : moves ? 20 : 0) { try? await Task.sleep(for: Self.step) }
+        rows.isNew = false
+        guard !Task.isCancelled else { return }
         shining = Task {
-            withAnimation(.easeOut(duration: 0.25)) { lit = aim.spot }
-            try? await Task.sleep(for: .seconds(1.2))
+            glow.lit = aim.spot
+            try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.8)) { lit = nil }
+            glow.lit = nil
         }
-        // Scrolling a page that has only just come in can fail. On the Mac, SwiftUI then even believes it is there, so the real scroll view is asked.
+        // Something above it that loaded late can push it out again.
         for _ in 0..<3 {
-            try? await Task.sleep(for: .seconds(isNew ? 0.2 : 0.5))
-            if Task.isCancelled || sees(aim.spot) { return }
-            #if os(macOS)
-            spots[aim.spot]?.view?.bringIntoSight()
-            #else
-            proxy.scrollTo(aim.spot, anchor: .center)
-            #endif
+            try? await Task.sleep(for: .seconds(0.5))
+            if Task.isCancelled || place.isHeld || place.isInSight { return }
+            place.bringIntoSight(softly: true)
         }
     }
+    /// While a new page comes in, from before its first picture: whatever else moves it on the way, it stays where the row is.
+    fileprivate func arrange(_ place: PartPlace, _ name: String, _ rows: PartRows) {
+        guard rows.isNew else { place.unfollow(); return }
+        guard let aim, aim.spot == name, Date() < aimed + 4, place.isReady, !place.isHeld, rows.isMoved || !place.isInSight(margin: 8) else { return }
+        rows.isMoved = true
+        place.bringIntoSight(softly: false)
+    }
+    /// How long a page takes to come in.
+    #if os(macOS)
+    private static let arrival = 6
+    #else
+    private static let arrival = 28
+    #endif
+    private static let step = Duration.seconds(0.016)
 }
+
+@MainActor
+fileprivate final class PartGlow: ObservableObject { @Published var lit: String? }
 
 extension View {
     /// A row the search can lead to. Goes on the row itself, directly inside the card.
@@ -173,76 +187,171 @@ extension View {
 /// The rows on one page. A sheet with a `PartPage` has its own.
 @MainActor
 fileprivate final class PartRows: ObservableObject {
-    let born = Date()
-    /// Counted, because while a row is replaced the new one can come before the old one goes.
-    private(set) var names: [String: Int] = [:]
-    func add(_ name: String) { names[name, default: 0] += 1 }
-    func remove(_ name: String) { let left = (names[name] ?? 1) - 1; names[name] = left > 0 ? left : nil }
+    weak var nav: PartNav?
+    /// Until it has come in.
+    var isNew = true
+    /// It came in further down than its top.
+    var isMoved = false
+    private(set) var places: [String: PartPlace.Weak] = [:]
+    func add(_ view: PartPlace, _ name: String) {
+        guard places[name]?.view !== view else { return }
+        places[name] = .init(view: view); nav?.places[name] = .init(view: view)
+        view.rows = self
+        view.laidOut = { [weak self, weak view] in if let self, let view { nav?.arrange(view, name, self) } }
+    }
 }
 private struct PartRowsKey: EnvironmentKey { static let defaultValue: PartRows? = nil }
 private extension EnvironmentValues {
     var partRows: PartRows? { get { self[PartRowsKey.self] } set { self[PartRowsKey.self] = newValue } }
 }
 
-private struct PartSpot: ViewModifier {
-    let name: String
-    @Environment(\.partRows) private var rows
-    @EnvironmentObject private var nav: PartNav
-    func body(content: Content) -> some View {
-        content
-            .background {
-                RoundedRectangle(cornerRadius: PartStyle.radius - 5, style: .continuous).fill(.tint.opacity(0.24))
-                    .padding(.horizontal, 6 - PartStyle.inset).padding(.vertical, -4)
-                    .opacity(nav.lit == name ? 1 : 0).allowsHitTesting(false)
-            }
-            #if os(macOS)
-            .background { PartSpotView(name: name, nav: nav) }
-            #endif
-            .onGeometryChange(for: Bool.self) { g in
-                guard let window = g.bounds(of: .scrollView) else { return true }
-                return window.minY + 40 <= 0 && g.size.height <= window.maxY
-            } action: { nav.saw(name, $0) }
-            .onAppear { rows?.add(name) }
-            .onDisappear { rows?.remove(name); nav.saw(name, false) }
-    }
-}
-
-#if os(macOS)
-/// Knows where a row really is in the window's scroll view.
-fileprivate struct PartSpotView: NSViewRepresentable {
-    struct Weak { weak var view: Place? }
-    final class Place: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        private var frames: (row: NSRect, window: NSRect, scroll: NSScrollView)? {
-            guard let scroll = enclosingScrollView, let page = scroll.documentView else { return nil }
-            let clip = scroll.contentView.bounds, edges = scroll.contentInsets
-            return (convert(bounds, to: page), NSRect(x: clip.minX, y: clip.minY + edges.top, width: clip.width, height: clip.height - edges.top - edges.bottom), scroll)
-        }
-        var isInSight: Bool { frames.map { $0.row.minY >= $0.window.minY - 1 && $0.row.maxY <= $0.window.maxY + 1 } ?? true }
-        func bringIntoSight() {
-            guard let (row, window, scroll) = frames, let page = scroll.documentView else { return }
-            let clip = scroll.contentView, edges = scroll.contentInsets
-            let last = max(page.frame.height + edges.bottom - clip.bounds.height, -edges.top)
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(row.midY - window.height / 2 - edges.top, -edges.top), last)))
-            scroll.reflectScrolledClipView(clip)
-        }
-    }
-    let name: String, nav: PartNav
-    func makeNSView(context: Context) -> Place { let view = Place(); nav.spots[name] = Weak(view: view); return view }
-    func updateNSView(_ view: Place, context: Context) { if nav.spots[name]?.view !== view { nav.spots[name] = Weak(view: view) } }
-}
-#endif
-
 private struct PartLands: ViewModifier {
     @EnvironmentObject private var nav: PartNav
     @StateObject private var rows = PartRows()
     func body(content: Content) -> some View {
-        ScrollViewReader { proxy in
-            content.environment(\.partRows, rows)
-                .task(id: nav.aim) { await nav.land(on: proxy, rows: rows, isNew: Date().timeIntervalSince(rows.born) < 0.4) }
+        rows.nav = nav
+        return content.environment(\.partRows, rows).task(id: nav.aim) { await nav.land(rows) }
+    }
+}
+
+private struct PartSpot: ViewModifier {
+    let name: String
+    @Environment(\.partRows) private var rows
+    func body(content: Content) -> some View {
+        content.background { if let rows, let glow = rows.nav?.glow { PartLight(glow: glow, name: name); PartPlaceView(name: name, rows: rows) } }
+    }
+}
+private struct PartLight: View {
+    @ObservedObject var glow: PartGlow
+    let name: String
+    var body: some View {
+        let isLit = glow.lit == name
+        RoundedRectangle(cornerRadius: PartStyle.radius - 5, style: .continuous).fill(.tint.opacity(0.24))
+            .padding(.horizontal, 6 - PartStyle.inset).padding(.vertical, -4)
+            .opacity(isLit ? 1 : 0).animation(isLit ? .easeInOut(duration: 0.35) : .easeInOut(duration: 0.8), value: isLit).allowsHitTesting(false)
+    }
+}
+
+// MARK: Where a row really is
+
+// Asked from the real scroll view: SwiftUI's own way there can fail on a page that has only just come in, and then even believes it has arrived.
+
+#if os(macOS)
+fileprivate final class PartPlace: NSView {
+    struct Weak { weak var view: PartPlace? }
+    weak var rows: PartRows?
+    var laidOut: () -> Void = {}
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func layout() { super.layout(); moved() }
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); moved() }
+    override func setFrameOrigin(_ origin: NSPoint) { super.setFrameOrigin(origin); moved() }
+    /// The page can get its height, and what's around the row its place, after the row itself has been laid out.
+    private var isFollowing = false
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); unfollow(); follow() }
+    private func follow() {
+        guard !isFollowing, rows?.isNew == true, window != nil, let scroll = enclosingScrollView, let page = scroll.documentView else { return }
+        isFollowing = true
+        var at: NSView? = superview
+        while let one = at, one !== scroll.contentView {
+            one.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.frameDidChangeNotification, object: one)
+            at = one === page ? nil : one.superview
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+    }
+    func unfollow() {
+        guard isFollowing else { return }
+        isFollowing = false
+        for name in [NSView.frameDidChangeNotification, NSView.boundsDidChangeNotification] { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
+    }
+    @objc private func moved() { follow(); laidOut() }
+
+    fileprivate var frames: (row: CGRect, window: CGRect, scroll: NSScrollView, page: CGRect)? {
+        guard window != nil, let scroll = enclosingScrollView, let page = scroll.documentView else { return nil }
+        let clip = scroll.contentView.bounds, edges = scroll.contentInsets
+        return (convert(bounds, to: page), CGRect(x: clip.minX, y: clip.minY + edges.top, width: clip.width, height: clip.height - edges.top - edges.bottom), scroll, page.bounds)
+    }
+    /// The person is scrolling: then nobody else does.
+    var isHeld: Bool { false }
+    func bringIntoSight(softly: Bool) {
+        guard let (row, window, scroll, page) = frames else { return }
+        let clip = scroll.contentView, edges = scroll.contentInsets
+        let last = max(page.height + edges.bottom - clip.bounds.height, -edges.top)
+        let to = NSPoint(x: clip.bounds.minX, y: min(max(row.midY - window.height / 2 - edges.top, -edges.top), last))
+        guard abs(to.y - clip.bounds.minY) > 0.5 else { return }
+        guard softly, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { clip.scroll(to: to); scroll.reflectScrolledClipView(clip); return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.4; context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            clip.animator().setBoundsOrigin(to)
+            scroll.reflectScrolledClipView(clip)
         }
     }
 }
+#else
+fileprivate final class PartPlace: UIView {
+    struct Weak { weak var view: PartPlace? }
+    weak var rows: PartRows?
+    var laidOut: () -> Void = {}
+    override func layoutSubviews() { super.layoutSubviews(); laidOut() }
+    /// While the page comes in, its top edge still grows, and SwiftUI moves the rows down with it.
+    private var following: [NSKeyValueObservation] = []
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        unfollow()
+        guard rows?.isNew == true, window != nil, let scroll else { return }
+        following = [scroll.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.laidOut() } },
+                     scroll.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.laidOut() } }]
+    }
+    func unfollow() { following = [] }
+
+    private var scroll: UIScrollView? {
+        var at = superview
+        while let one = at { if let scroll = one as? UIScrollView { return scroll }; at = one.superview }
+        return nil
+    }
+    fileprivate var frames: (row: CGRect, window: CGRect, scroll: UIScrollView, page: CGRect, top: CGFloat)? {
+        guard let window, let scroll else { return nil }
+        // On its way in, a page doesn't know yet how much its title will cover. The keyboard of the search is on its way out.
+        let edges = scroll.adjustedContentInset, isNew = rows?.isNew == true, isSheet = scroll.convert(scroll.bounds.origin, to: nil).y > 1
+        let top = isNew ? max(edges.top, (isSheet ? 16 : window.safeAreaInsets.top) + 54) : edges.top, bottom = isNew ? window.safeAreaInsets.bottom : edges.bottom
+        // At its top, it stays there while that edge grows.
+        let y = scroll.contentOffset.y <= 1 - edges.top ? -top : scroll.contentOffset.y
+        return (convert(bounds, to: scroll), CGRect(x: 0, y: y + top, width: scroll.bounds.width, height: scroll.bounds.height - top - bottom), scroll, CGRect(origin: .zero, size: scroll.contentSize), top)
+    }
+    /// The person is scrolling: then nobody else does.
+    var isHeld: Bool { scroll.map { $0.isTracking || $0.isDragging || $0.isDecelerating } ?? false }
+    func bringIntoSight(softly: Bool) {
+        guard let (row, window, scroll, page, top) = frames else { return }
+        let last = page.height - top - window.height
+        let to = CGPoint(x: scroll.contentOffset.x, y: max(min(row.midY - window.height / 2 - top, last), -top))
+        if abs(to.y - scroll.contentOffset.y) > 0.5 { scroll.setContentOffset(to, animated: softly && !UIAccessibility.isReduceMotionEnabled) }
+    }
+}
+#endif
+fileprivate extension PartPlace {
+    var isReady: Bool { frames.map { $0.row.height > 0 && $0.window.height > 0 && $0.page.height > 0 && $0.row.maxY <= $0.page.height + 1 } ?? false }
+    var isInSight: Bool { isInSight(margin: -1) }
+    /// With a little air around it, or as far as the page goes.
+    func isInSight(margin: CGFloat) -> Bool {
+        guard let at = frames else { return false }
+        let (row, window, page) = (at.row, at.window, at.page)
+        return max(row.minY - margin, 0) >= window.minY - 1 && min(row.maxY + margin, page.height) <= window.maxY + 1
+    }
+}
+
+#if os(macOS)
+private struct PartPlaceView: NSViewRepresentable {
+    let name: String, rows: PartRows
+    func makeNSView(context: Context) -> PartPlace { let view = PartPlace(); rows.add(view, name); return view }
+    func updateNSView(_ view: PartPlace, context: Context) { rows.add(view, name) }
+}
+#else
+private struct PartPlaceView: UIViewRepresentable {
+    let name: String, rows: PartRows
+    func makeUIView(context: Context) -> PartPlace { let view = PartPlace(); view.isUserInteractionEnabled = false; rows.add(view, name); return view }
+    func updateUIView(_ view: PartPlace, context: Context) { rows.add(view, name) }
+}
+#endif
 
 // MARK: - Finding
 
