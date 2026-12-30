@@ -4,6 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.2.3</title>
+      <pubDate>Wed, 30 Dec 2026 13:26:49 +0100</pubDate>
+      <sparkle:version>25</sparkle:version>
+      <sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.2.3/Dynamite-25.zip" length="3360505" type="application/octet-stream" sparkle:edSignature="CsI3BO36H+LBzwyNLel4nmy4BU3pVWZcNnClJszOyl6LDznV7Qo25Fo4rFOTZjczgoGQqC6lfK8hR07AoZ7rCA=="></enclosure>
+      <description xml:lang="en">&lt;h3&gt;Better&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;When you choose a search result in Settings, the page opens right at the row. If the page is already open, it scrolls there softly.&lt;/li&gt;&lt;li&gt;The row lights up once everything is still, so you see right away where it is.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;When upgrading from a version before 1.0.9, macOS may ask you to grant Accessibility and other permissions again. Settings are preserved.&lt;/p&gt;</description>
+      <description xml:lang="de">&lt;h3&gt;Besser&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Wählst du in den Einstellungen einen Suchtreffer, öffnet sich die Seite direkt bei der Zeile. Ist die Seite schon offen, scrollt sie sanft dorthin.&lt;/li&gt;&lt;li&gt;Die Zeile leuchtet auf, sobald alles ruhig steht. So siehst du sofort, wo sie ist.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Kommst du von einer Version vor 1.0.9, fragt macOS vielleicht nochmals nach Bedienungshilfen und anderen Rechten. Deine Einstellungen bleiben.&lt;/p&gt;</description>
+    </item>
+    <item>
       <title>1.2.2</title>
       <pubDate>Wed, 30 Dec 2026 01:01:25 +0100</pubDate>
       <sparkle:version>24</sparkle:version>
@@ -138,6 +149,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 5rgQsDcbvq2HEiYe7mvH2iagp11S9Kg3BkNLlWz7SvnQCDoMEvXQHHdMQF7pbUhUCwiTO3qlarPRBsaL8JaUAA==
-length: 18196
+edSignature: tU4Z26bcjmsMEYyU+/nxXhrv8H5Tac3qpl6QzCikHU01ePVjcSwc8C0aHGVCOOEgNf93Ua5Ce5mTjDv0FCvVCA==
+length: 19873
 -->
