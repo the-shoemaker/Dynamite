@@ -131,6 +131,20 @@ private struct PartSearch: ViewModifier {
 
 // MARK: - What the search found
 
+private struct PartHitSymbol: View {
+    let name: String
+    /// Grows with the text, as in the cards.
+    @ScaledMetric(relativeTo: .body) private var width = PartStyle.icon - 6
+    init(name: String) { self.name = name }
+    var body: some View { Image(systemName: name).foregroundStyle(.secondary).frame(width: width).accessibilityHidden(true) }
+}
+
+/// Two lines, and with very large text as many as it takes.
+private struct PartHitLines: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    func body(content: Content) -> some View { content.lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
+}
+
 struct PartHits: View {
     @ObservedObject var nav: PartNav
     var body: some View {
@@ -147,10 +161,10 @@ struct PartHits: View {
     }
     private func row(_ hit: PartHit) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: nav.tabOf(hit.entry.page)?.symbol ?? "gearshape").foregroundStyle(.secondary).frame(width: PartStyle.icon - 6).accessibilityHidden(true)
+            PartHitSymbol(name: nav.tabOf(hit.entry.page)?.symbol ?? "gearshape")
             VStack(alignment: .leading, spacing: 2) {
-                Text(marked(hit)).lineLimit(2)
-                if let line = line(hit) { Text(line).font(.partSmall).foregroundStyle(.secondary).lineLimit(2) }
+                Text(marked(hit)).modifier(PartHitLines())
+                if let line = line(hit) { Text(line).font(.partSmall).foregroundStyle(.secondary).modifier(PartHitLines()) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)

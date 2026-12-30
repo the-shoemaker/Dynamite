@@ -36,7 +36,7 @@ The notes of every version exist twice: `release-notes/X.Y.Z.md`, which is also 
 `release.sh` needs the certificate on the Mac it runs on. When another Mac signs, the `apple-release` skill builds the pushed tag there:
 
 ```sh
-apple-release notarize --repo the-shoemaker/Dynamite --ref v1.2.2 --out dist --app out/Dynamite.app --build '
+apple-release notarize --repo the-shoemaker/Dynamite --ref v1.2.3 --out dist --app out/Dynamite.app --build '
   source scripts/release-config.sh
   DYNOMITE_BUILD_CACHE="$PWD/out-cache" DYNOMITE_BUILD_OUTPUT="$PWD/out" scripts/build.sh --no-install
   codesign --force --sign - out/Dynamite.app'

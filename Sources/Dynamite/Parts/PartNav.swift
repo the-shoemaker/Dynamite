@@ -266,6 +266,7 @@ fileprivate final class PartPlace: NSView {
     }
     @objc private func moved() { follow(); laidOut() }
 
+    fileprivate var scroll: NSScrollView? { enclosingScrollView }
     fileprivate var frames: (row: CGRect, window: CGRect, scroll: NSScrollView, page: CGRect)? {
         guard window != nil, let scroll = enclosingScrollView, let page = scroll.documentView else { return nil }
         let clip = scroll.contentView.bounds, edges = scroll.contentInsets
@@ -304,7 +305,7 @@ fileprivate final class PartPlace: UIView {
     }
     func unfollow() { following = [] }
 
-    private var scroll: UIScrollView? {
+    fileprivate var scroll: UIScrollView? {
         var at = superview
         while let one = at { if let scroll = one as? UIScrollView { return scroll }; at = one.superview }
         return nil
@@ -329,11 +330,13 @@ fileprivate final class PartPlace: UIView {
 }
 #endif
 fileprivate extension PartPlace {
-    var isReady: Bool { frames.map { $0.row.height > 0 && $0.window.height > 0 && $0.page.height > 0 && $0.row.maxY <= $0.page.height + 1 } ?? false }
+    /// In a bar beside the page, such as the buttons at the bottom of a sheet: always in sight, and nothing to scroll.
+    private var isFixed: Bool { window != nil && scroll == nil }
+    var isReady: Bool { isFixed ? bounds.height > 0 : frames.map { $0.row.height > 0 && $0.window.height > 0 && $0.page.height > 0 && $0.row.maxY <= $0.page.height + 1 } ?? false }
     var isInSight: Bool { isInSight(margin: -1) }
     /// With a little air around it, or as far as the page goes.
     func isInSight(margin: CGFloat) -> Bool {
-        guard let at = frames else { return false }
+        guard let at = frames else { return isFixed }
         let (row, window, page) = (at.row, at.window, at.page)
         return max(row.minY - margin, 0) >= window.minY - 1 && min(row.maxY + margin, page.height) <= window.maxY + 1
     }
