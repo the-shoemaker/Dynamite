@@ -233,6 +233,61 @@ enum PreviewRenderer {
             completion(passed)
         }
     }
+    /// Closes and presses again within 0.2 s, in the middle of every movement. Nothing may wait, jump or be left lying around.
+    static func verifyInterruption(completion: @escaping (Bool) -> Void) {
+        var passed = true
+        func check(_ condition: Bool, _ label: String) { print("\(condition ? "PASS" : "FAIL"): \(label)"); passed = passed && condition }
+        func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+        /// The largest step between two drawn pictures, as a part of the whole way.
+        func largestStep(_ values: [Double]) -> Double {
+            guard let low = values.min(), let high = values.max(), high > low else { return 0 }
+            return zip(values, values.dropFirst()).map { abs($0 - $1) }.max()! / (high - low)
+        }
+        Task { @MainActor in
+            IslandMotionTrace.enabled = true
+            for notch in [true, false] { for delay in [0.05, 0.12, 0.2, 0.35] {
+                let island = IslandController(), name = "\(notch ? "notch" : "pill"), again after \(delay) s"
+                island.show(.preview(.volume), duration: nil, placement: .main, previewNotch: notch); await wait(1)
+                let window = island.panelNumbers
+                _ = IslandMotionTrace.take()
+                island.hide()
+                check(island.letsClicksThrough, "\(name): clicks reach the app below as soon as it closes")
+                await wait(delay)
+                island.show(.preview(.brightness), duration: nil, placement: .main, previewNotch: notch)
+                check(island.presentation.expanded && !island.presentation.closing && island.panelNumbers == window, "\(name): opens at once, in the same window")
+                await wait(0.9)
+                let way = IslandMotionTrace.take()
+                check(abs((way.last ?? 0) - 1) < 0.05, "\(name): ends fully open, lowest \(String(format: "%.2f", way.min() ?? 0)), largest step \(String(format: "%.2f", largestStep(way))) of \(way.count)")
+                check(island.visiblePanelCount == 1 && island.currentFeature == .brightness, "\(name): the old closing takes nothing away")
+                island.hide(); await wait(0.05); island.hide(); await wait(0.8)
+                check(island.visiblePanelCount == 0, "\(name): closed twice, it is gone")
+            } }
+            let file = AirDropMonitor.Transfer(id: "1", title: "Example.pdf", urls: [URL(fileURLWithPath: "/System/Library/CoreServices/SystemVersion.plist")])
+            let received = Activity.preview(.airDrop)
+            for delay in [0.05, 0.15, 0.3, 0.5] { for other in [false, true] {
+                let island = IslandController(), name = "card, \(other ? "volume" : "the card again") after \(delay) s"
+                let drop = AirDropMonitor(example: file); island.airDrop = drop
+                island.targetScreen = IslandController.persistentScreen(for: .airDrop)
+                island.show(received, duration: nil, placement: .main); await wait(1)
+                check(!island.letsClicksThrough, "\(name): the open card takes clicks")
+                island.hide()
+                await wait(delay)
+                check(delay < 0.3 || island.letsClicksThrough, "\(name): clicks reach the app below")
+                island.show(other ? .preview(.volume) : received, duration: nil, placement: .main)
+                check(island.presentation.expanded, "\(name): turns round at once")
+                if other { check(island.presentation.compactReturn?.feature == .volume || island.presentation.activity?.feature == .volume, "\(name): volume shows at once") }
+                else { check(!island.letsClicksThrough && !island.presentation.closing, "\(name): its buttons work at once") }
+                await wait(0.9)
+                check(island.visiblePanelCount == 1 && island.currentFeature == (other ? .volume : .airDrop) && island.letsClicksThrough == other, "\(name): the last press counts")
+                island.hide(immediately: true)
+            } }
+            let opening = IslandController()
+            opening.show(.preview(.volume), duration: nil, placement: .main, previewNotch: true); await wait(0.1)
+            opening.hide(); await wait(0.8)
+            check(opening.visiblePanelCount == 0, "Closed while it is still opening, it is gone")
+            completion(passed)
+        }
+    }
     static func verifyMotion(completion: @escaping () -> Void) {
         let controller = IslandController()
         IslandMotionTrace.enabled = true

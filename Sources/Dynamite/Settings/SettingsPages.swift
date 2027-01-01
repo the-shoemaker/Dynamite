@@ -10,8 +10,8 @@ struct SettingsPages: View {
     @StateObject private var activities = ActivitiesState()
 
     private static let groups: [[PartTab]] = [
-        [PartTab("general", "General", "gearshape")],
-        [PartTab("activities", "Activities", "waveform.path"), PartTab("shortcuts", "Shortcuts", "command"),
+        [PartTab("general", "General", "gearshape"),
+         PartTab("activities", "Activities", "waveform.path"), PartTab("shortcuts", "Shortcuts", "command"),
          PartTab("integrations", "Integrations", "square.stack.3d.up")]
     ]
 

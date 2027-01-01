@@ -42,12 +42,15 @@ final class IslandController {
     private var dismissTimer: Timer?
     private var closeTimer: Timer?
     private var revealWork: DispatchWorkItem?
+    private var letThroughWork: DispatchWorkItem?
+    private var pressedAt: NSPoint?
     private var transitionWork: DispatchWorkItem?
     var onTemporaryExpired: (() -> Void)?
     private(set) var currentFeature: Feature?
     private(set) var currentDuration: Double?
     var panelFrames: [NSRect] { panels.map(\.frame) }
     var panelNumbers: [Int] { panels.map(\.windowNumber) }
+    var letsClicksThrough: Bool { panels.allSatisfy(\.ignoresMouseEvents) }
     var visiblePanelCount: Int { panels.filter(\.isVisible).count }
 
     static func pointerScreen() -> NSScreen? {
@@ -105,6 +108,9 @@ final class IslandController {
             presentation.compactDestination = activity.feature
             presentation.compactReturn = activity
             guard compactWork == nil else { return }
+            letClicksThrough()
+            // Already folding away: it turns round and takes the new activity, instead of losing its black for the wait below.
+            if !presentation.expanded { presentation.expanded = true }
             dismissTimer?.invalidate(); closeTimer?.invalidate()
             transitionWork?.cancel(); revealWork?.cancel()
             presentation.closing = true
@@ -123,7 +129,9 @@ final class IslandController {
         present(activity, duration: duration, placement: placement, previewNotch: previewNotch)
     }
     private func present(_ activity: Activity, duration: Double?, placement: DisplayPlacement, previewNotch: Bool?, fromCard: Bool = false) {
+        let wasClosing = presentation.closing
         transitionWork?.cancel()
+        letThroughWork?.cancel(); pressedAt = nil
         presentation.closing = false
         dismissTimer?.invalidate()
         closeTimer?.invalidate()
@@ -139,7 +147,7 @@ final class IslandController {
         let newExternalPreview = previewNotch == false
         let newExpandedClock = allowsExpandedCards && activity.feature == .clockTimer && nativeNotifications?.clockActions.isEmpty == false
         let newExpandedTransfer = allowsExpandedCards && activity.feature == .airDrop && airDrop?.transfer != nil
-        let opensFromCompact = !panels.isEmpty && !expandedTransfer && !expandedClock && (newExpandedTransfer || newExpandedClock)
+        let opensFromCompact = !panels.isEmpty && presentation.expanded && !expandedTransfer && !expandedClock && (newExpandedTransfer || newExpandedClock)
         let reusablePanels = Dictionary(uniqueKeysWithValues: zip(screenIDs, panels))
         var retiringPanels: [NSPanel] = []
         let geometryChanged = !displayLayouts.isEmpty && displayLayouts.map(\.geometry) != screens.map {
@@ -162,7 +170,8 @@ final class IslandController {
         }
         currentFeature = activity.feature
         currentDuration = duration
-        if panels.isEmpty { makePanels(on: screens, reusing: reusablePanels) }
+        let isNew = panels.isEmpty
+        if isNew { makePanels(on: screens, reusing: reusablePanels) }
         presentation.activity = activity
         for panel in panels {
             panel.ignoresMouseEvents = !(expandedTransfer || activity.feature == .clockTimer)
@@ -176,7 +185,11 @@ final class IslandController {
         }
         // Order the replacement before retiring the old backing store.
         retiringPanels.filter { retired in !panels.contains { $0 === retired } }.forEach { $0.orderOut(nil); $0.contentView = nil; $0.close() }
-        if !presentation.expanded {
+        if !presentation.expanded, wasClosing, !isNew {
+            // Halfway closed: it turns round right where it is.
+            presentation.expanded = true
+        } else if !presentation.expanded {
+            // A new window first needs one picture of the closed state to grow from.
             let reveal = DispatchWorkItem { [weak self] in
                 self?.presentation.expanded = true
             }
@@ -256,6 +269,7 @@ final class IslandController {
             closePanels()
             return
         }
+        letClicksThrough()
         // A small outward release makes the retraction feel elastic. The outline
         // fades from this moment, before the shell approaches the physical notch.
         presentation.closing = true
@@ -266,6 +280,26 @@ final class IslandController {
         let expandedCard = expandedTransfer || expandedClock
         DispatchQueue.main.asyncAfter(deadline: .now() + (expandedCard ? 0.24 : (displayLayouts.contains { $0.geometry.isNotched } ? 0 : 0.06)), execute: retract)
         closeTimer = oneShot(after: expandedCard ? 0.70 : 0.58) { [weak self] in self?.closePanels() }
+    }
+    /// What leaves can't be pressed any more, and a click reaches the app below at once. Only the place on a card that was just pressed
+    /// stays shut for a moment, or the second click of a double-click would land on what lies under it.
+    private func letClicksThrough() {
+        letThroughWork?.cancel(); letThroughWork = nil; pressedAt = nil
+        let point = NSEvent.mouseLocation
+        let sinceClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+        guard expandedTransfer || expandedClock, sinceClick < 0.5, let activity = presentation.activity,
+              displayLayouts.contains(where: { hoverContains(point, layout: $0, activity: activity) }) else {
+            panels.forEach { $0.ignoresMouseEvents = true }
+            return
+        }
+        pressedAt = point
+        let work = DispatchWorkItem { [weak self] in self?.releasePress() }
+        letThroughWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+    private func releasePress() {
+        letThroughWork?.cancel(); letThroughWork = nil; pressedAt = nil
+        panels.forEach { $0.ignoresMouseEvents = true }
     }
     private func oneShot(after delay: Double, action: @escaping () -> Void) -> Timer {
         let timer = Timer(timeInterval: delay, repeats: false) { _ in action() }
@@ -278,6 +312,7 @@ final class IslandController {
             clockHovered = false
             DispatchQueue.main.async { [weak self] in self?.onClockHoverChanged?() }
         }
+        letThroughWork?.cancel(); letThroughWork = nil; pressedAt = nil
         presentation.hoveredScreens = []
         removeHoverMonitors()
         if let escapeGlobal { NSEvent.removeMonitor(escapeGlobal) }; escapeGlobal = nil
@@ -332,6 +367,8 @@ final class IslandController {
     private func updateHover() {
         guard let activity = presentation.activity else { return }
         let point = NSEvent.mouseLocation
+        // On the way to something else: that one may be pressed.
+        if let pressedAt, hypot(point.x - pressedAt.x, point.y - pressedAt.y) > 4 { releasePress() }
         let hovered = Set(displayLayouts.filter { hoverContains(point, layout: $0, activity: activity) }.map(\.id))
         if presentation.hoveredScreens != hovered { presentation.hoveredScreens = hovered }
         let clockIsHovered = activity.feature == .clockTimer && !hovered.isEmpty
@@ -398,18 +435,19 @@ final class IslandController {
                 if self.expandedTransfer { self.airDrop?.dismiss() }
                 else if self.expandedClock { self.nativeNotifications?.stopClockAlert() }
             }
-            escapeGlobal = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
-                if event.keyCode == 53 { dismiss() }
+            escapeGlobal = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                if event.keyCode == 53, self?.presentation.closing == false { dismiss() }
             }
-            escapeLocal = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                if event.keyCode == 53 { dismiss(); return nil }; return event
+            escapeLocal = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                // Once it closes, Esc belongs to whatever else is open.
+                if event.keyCode == 53, self?.presentation.closing == false { dismiss(); return nil }; return event
             }
         }
         screenIDs = screens.map(Self.id)
         displayLayouts = screens.map(layout)
     }
     deinit {
-        compactWork?.cancel(); dismissTimer?.invalidate(); closeTimer?.invalidate(); revealWork?.cancel(); transitionWork?.cancel()
+        compactWork?.cancel(); dismissTimer?.invalidate(); closeTimer?.invalidate(); revealWork?.cancel(); transitionWork?.cancel(); letThroughWork?.cancel()
         [hoverGlobal, hoverLocal, escapeGlobal, escapeLocal, outsideGlobal, outsideLocal].compactMap { $0 }.forEach(NSEvent.removeMonitor)
     }
 }

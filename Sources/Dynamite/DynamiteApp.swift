@@ -56,6 +56,10 @@ struct DynamiteApp: App {
             PreviewRenderer.verifyRouting { passed in exit(passed ? 0 : 1) }
             return
         }
+        if CommandLine.arguments.contains("--verify-interruption") {
+            PreviewRenderer.verifyInterruption { passed in exit(passed ? 0 : 1) }
+            return
+        }
         if CommandLine.arguments.contains("--verify-persistence") {
             PreviewRenderer.verifyPersistence { passed in exit(passed ? 0 : 1) }
             return

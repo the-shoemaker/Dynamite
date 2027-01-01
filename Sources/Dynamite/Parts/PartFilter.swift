@@ -3,7 +3,7 @@ import SwiftUI
 // Filters for long lists. Part of AppParts: change it there, never inside an app.
 //
 // Two halves that work together: chips to press for what's wanted most of the time, and rules for everything else, as in Plex: a field, how it's
-// compared, and with what. A filter can be kept under a name. An app only says what its things are made of, once:
+// compared, and with what. Rules are chained with "and" or "or", and groups of rules go inside each other, as in the Finder's search. A filter can be kept under a name. An app only says what its things are made of, once:
 //
 //     let kit = PartFilterKit<Song>(groups: [
 //         .init("genre", "Genre", order: .name, limit: 40) { $0.genres },
@@ -76,13 +76,13 @@ struct PartFilter: Hashable, RawRepresentable {
                 case .yes: try c.encode(true, forKey: Key(id))
                 }
             }
-            let ready = filter.rules.filter(\.isReady)
+            let ready = PartFilterRule.ready(filter.rules)
             if !ready.isEmpty { try c.encode(ready, forKey: Key("rules")) }
             if filter.anyRule, ready.count > 1 { try c.encode(true, forKey: Key("anyRule")) }
         }
     }
     /// A rule of a newer version is skipped.
-    private struct Maybe: Decodable { let rule: PartFilterRule?; init(from decoder: Decoder) throws { rule = try? PartFilterRule(from: decoder) } }
+    fileprivate struct Maybe: Decodable { let rule: PartFilterRule?; init(from decoder: Decoder) throws { rule = try? PartFilterRule(from: decoder) } }
 
     init?(rawValue: String) {
         guard let stored = try? JSONDecoder().decode(Stored.self, from: Data(rawValue.utf8)) else { return nil }
@@ -100,15 +100,15 @@ struct PartFilter: Hashable, RawRepresentable {
     func isLike(_ other: PartFilter) -> Bool { ready == other.ready }
     private var ready: PartFilter {
         var f = self
-        f.rules.removeAll { !$0.isReady }
+        f.rules = PartFilterRule.ready(f.rules)
         if f.rules.count < 2 { f.anyRule = false }
         return f
     }
 }
 
-/// "Duration · at most · 100 min."
+/// "Duration · at most · 100 min.", or a group of such rules.
 struct PartFilterRule: Codable, Hashable, Identifiable, Sendable {
-    enum Shape: Sendable { case text, choice, number, date, flag
+    enum Shape: Sendable { case text, choice, number, date, flag, group
         var tests: [Test] {
             switch self {
             case .text: [.contains, .lacks]
@@ -116,11 +116,12 @@ struct PartFilterRule: Codable, Hashable, Identifiable, Sendable {
             case .number: [.atLeast, .atMost, .exactly]
             case .date: [.within, .before]
             case .flag: [.yes, .no]
+            case .group: [.allOf, .anyOf, .noneOf]
             }
         }
     }
     enum Test: String, Codable, Sendable {
-        case any, none, contains, lacks, exactly, atLeast, atMost, within, before, yes, no
+        case any, none, contains, lacks, exactly, atLeast, atMost, within, before, yes, no, allOf, anyOf, noneOf
 
         var shape: Shape {
             switch self {
@@ -129,6 +130,7 @@ struct PartFilterRule: Codable, Hashable, Identifiable, Sendable {
             case .exactly, .atLeast, .atMost: .number
             case .within, .before: .date
             case .yes, .no: .flag
+            case .allOf, .anyOf, .noneOf: .group
             }
         }
         var title: String {
@@ -144,6 +146,9 @@ struct PartFilterRule: Codable, Hashable, Identifiable, Sendable {
             case .before: partSay("not in the last", "nicht in den letzten")
             case .yes: partSay("Yes", "Ja")
             case .no: partSay("No", "Nein")
+            case .allOf: partSay("All of these fit", "Alle davon passen")
+            case .anyOf: partSay("One of these fits", "Eine davon passt")
+            case .noneOf: partSay("None of these fits", "Keine davon passt")
             }
         }
     }
@@ -167,40 +172,53 @@ struct PartFilterRule: Codable, Hashable, Identifiable, Sendable {
     var values: Set<String> = []
     var number = 0.0
     var span = Span.months
+    /// Of a group: what's in it. Its field is empty.
+    var rules: [PartFilterRule] = []
     var shape: Shape { test.shape }
 
     init(_ field: String, _ test: Test, text: String = "", values: Set<String> = [], number: Double = 0, span: Span = .months) {
         self.field = field; self.test = test; self.text = text; self.values = values; self.number = number; self.span = span
     }
 
-    private enum CodingKeys: String, CodingKey { case field = "f", test = "t", text = "x", values = "v", number = "n", span = "s" }
+    static func group(_ test: Test, _ rules: [PartFilterRule]) -> Self { var new = Self("", test); new.rules = rules; return new }
+
+    private enum CodingKeys: String, CodingKey { case field = "f", test = "t", text = "x", values = "v", number = "n", span = "s", rules = "r" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        field = try c.decode(String.self, forKey: .field)
+        field = try c.decodeIfPresent(String.self, forKey: .field) ?? ""
         test = try c.decode(Test.self, forKey: .test)
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         values = try c.decodeIfPresent(Set<String>.self, forKey: .values) ?? []
         number = try c.decodeIfPresent(Double.self, forKey: .number) ?? 0
         span = try c.decodeIfPresent(Span.self, forKey: .span) ?? .months
+        rules = try c.decodeIfPresent([PartFilter.Maybe].self, forKey: .rules)?.compactMap(\.rule) ?? []
     }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(field, forKey: .field); try c.encode(test, forKey: .test)
+        if shape != .group { try c.encode(field, forKey: .field) }
+        try c.encode(test, forKey: .test)
         switch shape {
         case .text: try c.encode(text, forKey: .text)
         case .choice: try c.encode(values.sorted(), forKey: .values)
         case .number: try c.encode(number, forKey: .number)
         case .date: try c.encode(number, forKey: .number); try c.encode(span, forKey: .span)
         case .flag: break
+        case .group: try c.encode(rules, forKey: .rules)
         }
     }
-    static func == (a: Self, b: Self) -> Bool { a.field == b.field && a.test == b.test && a.text == b.text && a.values == b.values && a.number == b.number && a.span == b.span }
-    func hash(into hasher: inout Hasher) { hasher.combine(field); hasher.combine(test); hasher.combine(text); hasher.combine(values); hasher.combine(number); hasher.combine(span) }
+    static func == (a: Self, b: Self) -> Bool { a.field == b.field && a.test == b.test && a.text == b.text && a.values == b.values && a.number == b.number && a.span == b.span && a.rules == b.rules }
+    func hash(into hasher: inout Hasher) { hasher.combine(field); hasher.combine(test); hasher.combine(text); hasher.combine(values); hasher.combine(number); hasher.combine(span); hasher.combine(rules) }
 
     /// Nothing filled in yet: it lets everything through instead of nothing.
     var isReady: Bool {
-        switch shape { case .text: !text.trimmingCharacters(in: .whitespaces).isEmpty; case .choice: !values.isEmpty; default: true }
+        switch shape { case .text: !text.trimmingCharacters(in: .whitespaces).isEmpty; case .choice: !values.isEmpty; case .group: rules.contains(where: \.isReady); default: true }
     }
+    /// Without what isn't filled in, in groups either.
+    static func ready(_ rules: [PartFilterRule]) -> [PartFilterRule] {
+        rules.filter(\.isReady).map { rule in var new = rule; new.rules = ready(rule.rules); return new }
+    }
+    /// The rule itself, or everything in a group and in the groups in it.
+    var single: [PartFilterRule] { shape == .group ? rules.flatMap(\.single) : [self] }
     /// 7, 7.5
     static func plain(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : n.formatted(.number.precision(.fractionLength(0...1)).grouping(.never)) }
 }
@@ -322,6 +340,7 @@ struct PartFilterField<Item: Sendable>: Identifiable, Sendable {
     func summary(_ rule: PartFilterRule) -> String {
         let start = title + " " + rule.test.title + " "
         switch rule.shape {
+        case .group: return ""
         case .flag: return rule.test == .yes ? title : partSay("Not: %@", "Nicht: %@", title)
         case .text: return start + partSay("“%@”", "«%@»", rule.text.trimmingCharacters(in: .whitespaces))
         case .choice: return start + Self.either(rule.values.map(name).sorted())
@@ -345,7 +364,7 @@ struct PartFilterField<Item: Sendable>: Identifiable, Sendable {
     }
 
     /// The question of a rule, ready to be put to every item.
-    @MainActor func test(_ rule: PartFilterRule, _ items: [Item]) -> (Item) -> Bool {
+    @MainActor func test(_ rule: PartFilterRule, _ items: [Item]) -> @Sendable (Item) -> Bool {
         switch reading {
         case .flag(let read): let read = read(items); return { read($0) == (rule.test == .yes) }
         case .text(let read):
@@ -369,6 +388,8 @@ struct PartFilterField<Item: Sendable>: Identifiable, Sendable {
     var saved: PartSavedFilters
     /// Below "Rules" while there are none: what they are good for in this app.
     var hint: String
+    /// Whether a group can say that none of its rules fits. Not for rules that go to a server without a word for it.
+    var hasNone = true
     /// Something was chosen: for an app that lets it be felt.
     var felt: () -> Void
 
@@ -378,19 +399,44 @@ struct PartFilterField<Item: Sendable>: Identifiable, Sendable {
     }
 
     func field(_ rule: PartFilterRule) -> PartFilterField<Item>? { fields.first { $0.id == rule.field && $0.starts.shape == rule.shape } }
-    /// The rules that count: filled in, and about something this app has.
-    private func rules(_ filter: PartFilter) -> [(rule: PartFilterRule, field: PartFilterField<Item>)] { filter.rules.filter(\.isReady).compactMap { rule in field(rule).map { (rule, $0) } } }
+    /// Filled in, and about something this app has.
+    private func counts(_ rule: PartFilterRule) -> Bool { rule.shape == .group ? rule.rules.contains(where: counts) : rule.isReady && field(rule) != nil }
+    private func rules(_ filter: PartFilter) -> [PartFilterRule] { filter.rules.filter(counts) }
+    private func test(_ rule: PartFilterRule, _ items: [Item]) -> @Sendable (Item) -> Bool {
+        guard rule.shape == .group else {
+            guard let field = field(rule) else { return { _ in true } }
+            return field.test(rule, items)
+        }
+        let tests = rule.rules.filter(counts).map { test($0, items) }
+        return switch rule.test {
+        case .allOf: { item in tests.allSatisfy { $0(item) } }
+        case .noneOf: { item in !tests.contains { $0(item) } }
+        default: { item in tests.contains { $0(item) } }
+        }
+    }
+    /// In one line, for its chip: "Genre is Jazz or Year is at least 1990". A group in a group stands in brackets.
+    func summary(_ rule: PartFilterRule, isInside: Bool = false) -> String {
+        guard rule.shape == .group else { return field(rule)?.summary(rule) ?? "" }
+        let parts = rule.rules.filter(counts).map { summary($0, isInside: true) }
+        let text = parts.joined(separator: " " + (rule.test == .allOf ? partSay("and", "und") : partSay("or", "oder")) + " ")
+        if rule.test == .noneOf { return partSay("not (%@)", "nicht (%@)", text) }
+        return isInside && parts.count > 1 ? "(" + text + ")" : text
+    }
     /// How many are on. What was chosen in a group this app no longer has, or has switched off, doesn't count and doesn't filter.
     func count(_ filter: PartFilter) -> Int { groups.reduce(0) { $0 + filter[$1.id].count } + rules(filter).count }
     func isOn(_ filter: PartFilter) -> Bool { count(filter) > 0 }
 
-    func apply(_ filter: PartFilter, _ items: [Item]) -> [Item] {
-        guard isOn(filter) else { return items }
+    func apply(_ filter: PartFilter, _ items: [Item]) -> [Item] { plan(filter, items)(items) }
+    /// The same for a list so long that it's better done in the background: what has to be gathered on the main thread is, and the rest can be run anywhere.
+    func plan(_ filter: PartFilter, _ items: [Item]) -> @Sendable ([Item]) -> [Item] {
+        guard isOn(filter) else { return { $0 } }
         let picks = groups.filter { !filter[$0.id].isEmpty }.map { group in (group, filter[group.id], group.read(items)) }
-        let tests = rules(filter).map { $0.field.test($0.rule, items) }
-        return items.filter { item in
-            for (group, chosen, read) in picks where !group.holds(read(item), chosen) { return false }
-            return tests.isEmpty || (filter.anyRule ? tests.contains { $0(item) } : tests.allSatisfy { $0(item) })
+        let tests = rules(filter).map { test($0, items) }
+        return { [any = filter.anyRule] items in
+            items.filter { item in
+                for (group, chosen, read) in picks where !group.holds(read(item), chosen) { return false }
+                return tests.isEmpty || (any ? tests.contains { $0(item) } : tests.allSatisfy { $0(item) })
+            }
         }
     }
 
@@ -399,7 +445,7 @@ struct PartFilterField<Item: Sendable>: Identifiable, Sendable {
     func chips(_ filter: PartFilter) -> [Chip] {
         groups.flatMap { group in group.order.sort(filter[group.id].sorted()).map { value in Chip(id: group.id + "\u{1}" + value, title: group.chip(value)) { $0[group.id].remove(value) } } }
             // By their place: read from its JSON, a filter's rules have no lasting id.
-            + rules(filter).enumerated().map { i, it in Chip(id: "rule \(i) \(it.rule.field)", title: it.field.summary(it.rule), isOr: filter.anyRule && i > 0) { f in f.rules.firstIndex(of: it.rule).map { _ = f.rules.remove(at: $0) } } }
+            + rules(filter).enumerated().map { i, it in Chip(id: "rule \(i) \(it.field)", title: summary(it), isOr: filter.anyRule && i > 0) { f in f.rules.firstIndex(of: it).map { _ = f.rules.remove(at: $0) } } }
     }
 }
 
@@ -478,6 +524,16 @@ struct PartFilterButton<Item: Sendable>: View {
         #endif
     }
     private var panel: some View { PartFilterPanel(kept: $filter, items: items, kit: kit, hidden: hidden).buttonStyle(.automatic).presentationCompactAdaptation(.sheet) }
+}
+
+/// What the panel holds, without the panel: for a page of its own about a filter, such as the rules of a playlist. It scrolls with the page it's on.
+struct PartFilterFields<Item: Sendable>: View {
+    @Binding var filter: PartFilter
+    let items: [Item]
+    let kit: PartFilterKit<Item>
+    /// Groups that make no sense there.
+    var hidden: Set<String> = []
+    var body: some View { PartFilterPanel(kept: $filter, items: items, kit: kit, hidden: hidden, isInline: true) }
 }
 
 /// The filters that are on, each with a way to take it away. Takes no room while there are none.
@@ -598,6 +654,7 @@ private struct PartFilterPanel<Item: Sendable>: View {
     let items: [Item]
     let kit: PartFilterKit<Item>
     let hidden: Set<String>
+    let isInline: Bool
     @ObservedObject private var saved: PartSavedFilters
     @StateObject private var state: PartFilterState
     @FocusState private var namesIt: Bool
@@ -608,34 +665,40 @@ private struct PartFilterPanel<Item: Sendable>: View {
     private let isSheet = false
     #endif
 
-    init(kept: Binding<PartFilter>, items: [Item], kit: PartFilterKit<Item>, hidden: Set<String>) {
-        _kept = kept; self.items = items; self.kit = kit; self.hidden = hidden; saved = kit.saved
+    init(kept: Binding<PartFilter>, items: [Item], kit: PartFilterKit<Item>, hidden: Set<String>, isInline: Bool = false) {
+        _kept = kept; self.items = items; self.kit = kit; self.hidden = hidden; self.isInline = isInline; saved = kit.saved
         _state = StateObject(wrappedValue: PartFilterState(kept.wrappedValue))
     }
     private var filter: PartFilter { state.filter }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                heading
-                if !saved.all.isEmpty { keptOnes }
-                if state.isNaming { nameField }
-                ForEach(kit.groups.filter { $0.style == .segments && !hidden.contains($0.id) }) { segments($0) }
-                // Before the chips: below them, in a list with many, nobody would find out that there are rules.
-                if !kit.fields.isEmpty { rules }
-                ForEach(kit.groups.filter { $0.style != .segments && $0.beside == nil && !hidden.contains($0.id) }) { chips($0) }
+        Group {
+            if isInline { parts } else {
+                ScrollView {
+                    parts.padding(20).padding(.top, isSheet ? 8 : 0).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { state.height = $0 }
+                }
+                .modifier(PartFilterSize(isSheet: isSheet, height: state.height))
             }
-            .padding(20)
-            .padding(.top, isSheet ? 8 : 0)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { state.height = $0 }
         }
         // What has a size of its own grows with `PartGrows`, the buttons and fields up to about the same.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .modifier(PartFilterSize(isSheet: isSheet, height: state.height))
         .onChange(of: state.filter) { if !filter.isLike(kept) { withAnimation(.smooth(duration: 0.3)) { kept = filter } } }
         // Taken away on the page, where its chips are.
         .onChange(of: kept) { if !kept.isLike(filter) { withAnimation(.smooth(duration: 0.3)) { state.filter = kept } } }
         .task(id: items.count) { state.choices = await PartFilterChoices.ask(kit, items) }
+    }
+
+    private var parts: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if !isInline { heading }
+            if !saved.all.isEmpty { keptOnes }
+            if state.isNaming { nameField }
+            ForEach(kit.groups.filter { $0.style == .segments && !hidden.contains($0.id) }) { segments($0) }
+            // Before the chips: below them, in a list with many, nobody would find out that there are rules.
+            if !kit.fields.isEmpty { rules }
+            ForEach(kit.groups.filter { $0.style != .segments && $0.beside == nil && !hidden.contains($0.id) }) { chips($0) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Head
@@ -751,41 +814,143 @@ private struct PartFilterPanel<Item: Sendable>: View {
             HStack {
                 Text(partSay("Rules", "Regeln")).modifier(PartGrows(size: 12, weight: .semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if filter.rules.count > 1 {
-                    Menu {
-                        Picker("", selection: Binding(get: { filter.anyRule }, set: { any in change { $0.anyRule = any } })) {
-                            Text(partSay("All have to fit", "Alle müssen passen")).tag(false)
-                            Text(partSay("One is enough", "Eine genügt")).tag(true)
-                        }
-                        .pickerStyle(.inline).labelsHidden()
-                    } label: { PartRuleWord(filter.anyRule ? partSay("One is enough", "Eine genügt") : partSay("All have to fit", "Alle müssen passen"), size: 12) }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.trailing, 6)
-                }
-                Menu { fieldMenu { field in change { $0.rules.append(field.newRule) } } } label: {
-                    Label(partSay("Add Rule", "Regel hinzufügen"), systemImage: "plus").modifier(PartGrows(size: PartChipButton.size, weight: .medium))
-                        .padding(.horizontal, 12).frame(height: PartChipButton.height).background(.primary.opacity(0.08), in: .capsule).contentShape(Capsule())
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                PartAddRule(kit: kit, choices: state.choices, group: filter.rules.isEmpty ? nil : filter.anyRule ? .allOf : .anyOf) { rule in change { $0.rules.append(rule) } }
             }
-            ForEach($state.filter.rules) { $rule in
-                if let field = kit.field(rule) {
-                    PartRuleRow(rule: $rule, field: field, options: state.choices.options[field.id] ?? [], names: state.choices.names[field.id] ?? [], felt: kit.felt, fields: fieldMenu) { id in change { $0.rules.removeAll { $0.id == id } } }
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
-            }
+            PartRuleList(rules: $state.filter.rules, isAny: Binding(get: { filter.anyRule }, set: { any in change { $0.anyRule = any } }), kit: kit, choices: state.choices, depth: 0)
             if filter.rules.isEmpty { Text(kit.hint).modifier(PartGrows(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
+}
 
-    /// Only what says something about this list.
-    private func fieldMenu(_ pick: @escaping (PartFilterField<Item>) -> Void) -> AnyView {
-        let fields = kit.fields.filter { state.choices.fields.contains($0.id) }
+/// The fields a rule can be about: only what says something about this list. `group`: they can also be the first of a new group.
+private struct PartRuleMenu<Item: Sendable>: View {
+    let kit: PartFilterKit<Item>, choices: PartFilterChoices
+    var group: PartFilterRule.Test?
+    let pick: (PartFilterRule) -> Void
+
+    var body: some View {
+        list(pick)
+        if let group {
+            Section {
+                Menu(partSay("Group of Rules", "Gruppe von Regeln"), systemImage: "curlybraces") { list { pick(.group(group, [$0])) } }
+            }
+        }
+    }
+    private func list(_ pick: @escaping (PartFilterRule) -> Void) -> some View {
+        let fields = kit.fields.filter { choices.fields.contains($0.id) }
         var sections: [String] = []
         for f in fields where !sections.contains(f.section) { sections.append(f.section) }
-        return AnyView(ForEach(sections, id: \.self) { section in
-            Section(section) { ForEach(fields.filter { $0.section == section }) { field in Button(field.title) { pick(field) } } }
-        })
+        return ForEach(sections, id: \.self) { section in
+            Section(section) { ForEach(fields.filter { $0.section == section }) { field in Button(field.title) { pick(field.newRule) } } }
+        }
     }
+}
+
+private struct PartAddRule<Item: Sendable>: View {
+    let kit: PartFilterKit<Item>, choices: PartFilterChoices
+    let group: PartFilterRule.Test?
+    let add: (PartFilterRule) -> Void
+    var body: some View {
+        Menu { PartRuleMenu(kit: kit, choices: choices, group: group, pick: add) } label: {
+            Label(partSay("Add Rule", "Regel hinzufügen"), systemImage: "plus").modifier(PartGrows(size: PartChipButton.size, weight: .medium))
+                .padding(.horizontal, 12).frame(height: PartChipButton.height).background(.primary.opacity(0.08), in: .capsule).contentShape(Capsule())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    }
+}
+
+/// Rules below each other, with "and" or "or" between them. All words of one list are the same: "a and b or c" could mean two things. For that there are groups.
+private struct PartRuleList<Item: Sendable>: View {
+    @Binding var rules: [PartFilterRule]
+    @Binding var isAny: Bool
+    let kit: PartFilterKit<Item>, choices: PartFilterChoices
+    let depth: Int
+    /// Rules of which none may fit: there's always an "or" between them.
+    var isFixed = false
+    /// A group in a group in a group: nobody could read any further, and there's no room for it.
+    private var group: PartFilterRule.Test? { depth < 2 ? (isAny ? .allOf : .anyOf) : nil }
+
+    var body: some View {
+        // One about something this app doesn't have is kept, but not shown.
+        let shown = rules.filter { $0.shape == .group || kit.field($0) != nil }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown) { rule in
+                VStack(alignment: .leading, spacing: 0) {
+                    if rule.id != shown.first?.id { link }
+                    row(rule)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+    }
+
+    @ViewBuilder private var link: some View {
+        let word = isAny ? partSay("or", "oder") : partSay("and", "und"), size = PartChipButton.size
+        if isFixed { Text(word).modifier(PartGrows(size: size)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: PartChipButton.height) }
+        else {
+            Menu {
+                Picker("", selection: $isAny) {
+                    Text(partSay("and: all have to fit", "und: alle müssen passen")).tag(false)
+                    Text(partSay("or: one is enough", "oder: eine genügt")).tag(true)
+                }
+                .pickerStyle(.inline).labelsHidden()
+            } label: { PartRuleWord(word, size: size).padding(.horizontal, 14).frame(height: PartChipButton.height).contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        }
+    }
+
+    @ViewBuilder private func row(_ rule: PartFilterRule) -> some View {
+        // By its id: a rule that's just been taken away is still asked for a moment.
+        let kept = Binding(get: { rules.first { $0.id == rule.id } ?? rule }, set: { new in if let i = rules.firstIndex(where: { $0.id == rule.id }) { rules[i] = new } })
+        let add = { (new: PartFilterRule) in change { $0.insert(new, at: ($0.firstIndex { $0.id == rule.id } ?? $0.count - 1) + 1) } }
+        let remove = { change { $0.removeAll { $0.id == rule.id } } }
+        if rule.shape == .group { PartRuleGroup(rule: kept, kit: kit, choices: choices, depth: depth + 1, remove: remove) }
+        else if let field = kit.field(rule) {
+            PartRuleRow(rule: kept, field: field, options: choices.options[field.id] ?? [], names: choices.names[field.id] ?? [], felt: kit.felt,
+                        fields: { pick in PartRuleMenu(kit: kit, choices: choices, pick: pick) }, more: PartRuleMenu(kit: kit, choices: choices, group: group, pick: add), remove: remove)
+        }
+    }
+    private func change(_ edit: (inout [PartFilterRule]) -> Void) { kit.felt(); withAnimation(.smooth(duration: 0.3)) { edit(&rules) } }
+}
+
+/// Rules that count as one.
+private struct PartRuleGroup<Item: Sendable>: View {
+    @Binding var rule: PartFilterRule
+    let kit: PartFilterKit<Item>, choices: PartFilterChoices
+    let depth: Int
+    let remove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Menu {
+                    Picker("", selection: Binding(get: { rule.test }, set: { test in kit.felt(); withAnimation(.smooth(duration: 0.25)) { rule.test = test } })) {
+                        ForEach(rule.shape.tests.filter { kit.hasNone || $0 != .noneOf || rule.test == .noneOf }, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                } label: { PartRuleWord(rule.test.title, bold: true) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                Spacer(minLength: 0)
+                PartRuleSign("xmark", partSay("Remove Group", "Gruppe entfernen"), action: remove)
+            }
+            .padding(.leading, 8).padding(.trailing, 6)
+            // The last one gone, the group goes with it.
+            PartRuleList(rules: Binding(get: { rule.rules }, set: { if $0.isEmpty { remove() } else { rule.rules = $0 } }),
+                         isAny: Binding(get: { rule.test != .allOf }, set: { any in kit.felt(); withAnimation(.smooth(duration: 0.25)) { rule.test = any ? .anyOf : .allOf } }), kit: kit, choices: choices, depth: depth, isFixed: rule.test == .noneOf)
+        }
+        .padding(8)
+        .background(.primary.opacity(0.05), in: .rect(cornerRadius: 22))
+    }
+}
+
+/// A small sign at the end of a rule.
+private struct PartRuleSign: View {
+    let symbol: String, name: String, action: () -> Void
+    init(_ symbol: String, _ name: String, action: @escaping () -> Void) { self.symbol = symbol; self.name = name; self.action = action }
+    static func label(_ symbol: String) -> some View {
+        Image(systemName: symbol).modifier(PartGrows(size: 11, weight: .bold)).foregroundStyle(.secondary).frame(width: 26, height: 26).contentShape(Rectangle().inset(by: -4))
+    }
+    var body: some View { Button(action: action) { Self.label(symbol) }.buttonStyle(.plain).help(name).accessibilityLabel(name) }
 }
 
 private struct PartFilterSize: ViewModifier {
@@ -861,31 +1026,36 @@ private struct PartRuleRow<Item: Sendable>: View {
     let field: PartFilterField<Item>
     let options: [String], names: [String]
     let felt: () -> Void
-    let fields: (@escaping (PartFilterField<Item>) -> Void) -> AnyView
-    let remove: (UUID) -> Void
+    let fields: (@escaping (PartFilterRule) -> Void) -> PartRuleMenu<Item>
+    /// What can come after it.
+    let more: PartRuleMenu<Item>
+    let remove: () -> Void
     @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 10) {
-                Menu { fields { new in guard new.id != field.id else { return }; withAnimation(.smooth(duration: 0.25)) { let id = rule.id; rule = new.newRule; rule.id = id } } } label: { PartRuleWord(field.title, bold: true) }
+                Menu { fields { new in guard new.field != field.id else { return }; withAnimation(.smooth(duration: 0.25)) { var new = new; new.id = rule.id; rule = new } } } label: { PartRuleWord(field.title, bold: true) }
                 Menu {
                     Picker("", selection: $rule.test) { ForEach(field.starts.shape.tests, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.inline).labelsHidden()
                 } label: { PartRuleWord(rule.test.title) }
                 Spacer(minLength: 0)
-                Button { remove(rule.id) } label: { Image(systemName: "xmark").modifier(PartGrows(size: 10, weight: .bold)).foregroundStyle(.secondary).frame(width: 24, height: 24).contentShape(Circle()) }
-                    .buttonStyle(.plain).accessibilityLabel(partSay("Remove Rule", "Regel entfernen"))
+                HStack(spacing: 4) {
+                    Menu { more } label: { PartRuleSign.label("plus") }.help(partSay("Another Rule After This One", "Noch eine Regel danach")).accessibilityLabel(partSay("Another Rule After This One", "Noch eine Regel danach"))
+                    PartRuleSign("xmark", partSay("Remove Rule", "Regel entfernen"), action: remove)
+                }
+                .fixedSize()
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             value
         }
-        .padding(.horizontal, 14).padding(.vertical, 11)
+        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 11)
         .background(.primary.opacity(0.05), in: .rect(cornerRadius: 14))
     }
 
     @ViewBuilder private var value: some View {
         switch field.starts.shape {
-        case .flag: EmptyView()
+        case .flag, .group: EmptyView()
         case .choice:
             Menu {
                 ForEach(options + rule.values.subtracting(options).sorted(), id: \.self) { option in

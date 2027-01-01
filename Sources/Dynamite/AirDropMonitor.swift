@@ -17,6 +17,8 @@ final class AirDropMonitor: ObservableObject {
     private var generation = UUID()
     private var transferReceiptIDs = Set<String>()
     init(receipts: AirDropReceiptMonitor = AirDropReceiptMonitor()) { self.receipts = receipts }
+    /// A received file without the observer, for `--verify-interruption`.
+    convenience init(example: Transfer) { self.init(); transfer = example }
     func start() {
         guard !running else { return }
         running = true
