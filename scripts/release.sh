@@ -10,7 +10,7 @@ DRY_RUN="${1:-}"
 }
 fail() { print -u2 -- "Release stopped: $*"; exit 1; }
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-export DYNOMITE_BUILD_CACHE="${DYNOMITE_BUILD_CACHE:-$ROOT/.build}"
+export DYNOMITE_BUILD_CACHE="${DYNOMITE_BUILD_CACHE:-$HOME/Library/Caches/Dynamite-build}"
 export DYNOMITE_BUILD_CACHE="${DYNOMITE_BUILD_CACHE:A}"
 export DYNOMITE_BUILD_OUTPUT="$DYNOMITE_BUILD_CACHE/release-stage"
 NOTARY_PROFILE="${NOTARY_PROFILE:-dynamite-notary}"

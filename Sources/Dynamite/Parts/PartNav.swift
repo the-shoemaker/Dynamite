@@ -20,7 +20,7 @@ struct PartEntry: Identifiable {
     var spot: String?
     /// The setting that has to be on before this one shows. Then the search leads there and says so.
     var needs: (title: String, spot: String)?
-    /// For a row in a sheet: opens the sheet once the page is there.
+    /// For a row in a sheet, or behind a switch on its page: opens it, in the same moment as the page.
     var sheet: (@MainActor () -> Void)?
     var id: String { page + "#" + (spot ?? "") + "#" + title }
 
@@ -107,7 +107,8 @@ final class PartNav: ObservableObject {
     func open(_ entry: PartEntry) {
         chosen = entry.id
         open(entry.page)
-        if entry.needs == nil, let sheet = entry.sheet { Task { try? await Task.sleep(for: .seconds(0.4)); sheet() } }
+        // At once: the system brings the sheet in as soon as its page is there.
+        if entry.needs == nil { entry.sheet?() }
         guard let spot = entry.needs?.spot ?? entry.spot else { return }
         turn += 1; aimed = Date()
         aim = Aim(page: entry.page, spot: spot, turn: turn)

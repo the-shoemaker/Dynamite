@@ -15,7 +15,7 @@ read -r configured_version configured_build <<<"$(
 )"
 export DYNOMITE_VERSION="${DYNOMITE_VERSION:-$configured_version}"
 export DYNOMITE_BUILD_NUMBER="${DYNOMITE_BUILD_NUMBER:-$configured_build}"
-build_cache="${DYNOMITE_BUILD_CACHE:-${PWD}/.build}"
+build_cache="${DYNOMITE_BUILD_CACHE:-$HOME/Library/Caches/Dynamite-build}"
 build_cache="${build_cache:A}"
 mkdir -p "$build_cache"
 export CLANG_MODULE_CACHE_PATH="$build_cache/clang-cache"

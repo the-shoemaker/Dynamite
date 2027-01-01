@@ -2,7 +2,7 @@
 # Compares the texts the compiler finds in the code with Resources/de.lproj. Run after a build or test, which leave the modules it needs.
 set -euo pipefail
 cd "${0:A:h:h}"
-build_cache="${DYNOMITE_BUILD_CACHE:-${PWD}/.build}"
+build_cache="${DYNOMITE_BUILD_CACHE:-$HOME/Library/Caches/Dynamite-build}"
 build_cache="${build_cache:A}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/dynamite-words.XXXXXX")"
 trap 'rm -rf "$work"' EXIT

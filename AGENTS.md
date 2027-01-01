@@ -1,6 +1,7 @@
 # Dynamite
 
 - Run `./scripts/test.sh` before finishing a change. `./scripts/build.sh` installs a local build in /Applications.
+- Build files go to `~/Library/Caches/Dynamite-build`, never into this synced folder.
 - Nothing waits for an animation: what was pressed happens at once, clicks reach the app below as soon as something closes, and a new press turns the movement round where it is. No guessed waits after closing, no locks while something moves. Check changes to the notch with `Dynamite --verify-interruption`. Full rule: AppParts README, "Nothing waits for an animation".
 - Idle work must stay near zero: use events, not polling. Every retry, child process and stored list needs a limit.
 

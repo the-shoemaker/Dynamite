@@ -4,7 +4,7 @@
 
 **Dynamite shows volume, brightness, battery, Focus and other status changes in your Mac's notch.** On displays without a notch, it uses a small floating pill.
 
-[**Download 1.2.3**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
+[**Download 1.2.4**](https://github.com/the-shoemaker/Dynamite/releases/latest) · [Website (German)](https://nsbmedia.ch/apps/dynamite) · [Report a problem](https://github.com/the-shoemaker/Dynamite/issues)
 
 Free and open source · Apple Silicon · macOS 14 or later, tested on macOS 27 · Signed and notarized by Apple
 
