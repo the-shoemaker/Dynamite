@@ -4,6 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Dynamite</title>
     <item>
+      <title>1.2.4</title>
+      <pubDate>Fri, 01 Jan 2027 12:08:21 +0100</pubDate>
+      <sparkle:version>26</sparkle:version>
+      <sparkle:shortVersionString>1.2.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/the-shoemaker/Dynamite/releases/download/v1.2.4/Dynamite-26.zip" length="3372662" type="application/octet-stream" sparkle:edSignature="rXnL5xGpcKK9PEfbt5VjuVkJsUW+7fympsZkZZvIsr3U10qWMgxi0GueeutYfbtQ21uUZIwe5QboM0ftq8kFBQ=="></enclosure>
+      <description xml:lang="en">&lt;h3&gt;Better&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;When a timer or AirDrop card closes, your clicks reach the app below right away. Before, you had to wait until the card was gone.&lt;/li&gt;&lt;li&gt;When something new comes up while the notch is closing, it turns round right where it is.&lt;/li&gt;&lt;li&gt;The gap after General in the Settings sidebar is gone.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;When upgrading from a version before 1.0.9, macOS may ask you to grant Accessibility and other permissions again. Settings are preserved.&lt;/p&gt;</description>
+      <description xml:lang="de">&lt;h3&gt;Besser&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Schliesst sich die Karte eines Timers oder von AirDrop, kommen deine Klicks sofort bei der App darunter an. Vorher musstest du warten, bis die Karte weg war.&lt;/li&gt;&lt;li&gt;Kommt etwas Neues, während sich die Notch schliesst, kehrt sie gleich dort um, wo sie ist.&lt;/li&gt;&lt;li&gt;Die Lücke nach «Allgemein» in der Seitenleiste der Einstellungen ist weg.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Kommst du von einer Version vor 1.0.9, fragt macOS vielleicht nochmals nach Bedienungshilfen und anderen Rechten. Deine Einstellungen bleiben.&lt;/p&gt;</description>
+    </item>
+    <item>
       <title>1.2.3</title>
       <pubDate>Wed, 30 Dec 2026 13:26:49 +0100</pubDate>
       <sparkle:version>25</sparkle:version>
@@ -149,6 +160,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: tU4Z26bcjmsMEYyU+/nxXhrv8H5Tac3qpl6QzCikHU01ePVjcSwc8C0aHGVCOOEgNf93Ua5Ce5mTjDv0FCvVCA==
-length: 19873
+edSignature: GQzGfFwp4pxQqjCCb8mPMWnI9vZO311hjL6x0e9fO9HUxt5UC8sSyetn6vn0VGYjGM0yhJGvgkqTC6FQkB1GDw==
+length: 21748
 -->
